@@ -44,7 +44,7 @@ if [ -n "${COMPANY_WIKI_TOKEN:-}" ] || [ -s "$HOME/.config/company-wiki/token" ]
   ```
 - **絕對不要**把連結碼印出來、在回覆中重複、寫進報告或 git，也不要開 shell tracing 或 curl verbose。
 
-**這份說明的版本是 `0.7.0`。** 呼叫 `/api/me` 時都要加上 `-H "X-Wiki-Skill: 0.7.0"`，wiki 會依此回覆有沒有新版（見 **[更新這份說明]**）。
+**這份說明的版本是 `0.8.0`。** 呼叫 `/api/me` 時都要加上 `-H "X-Wiki-Skill: 0.8.0"`，wiki 會依此回覆有沒有新版（見 **[更新這份說明]**）。
 
 ---
 
@@ -121,7 +121,7 @@ done
 
 ```bash
 TOKEN="${COMPANY_WIKI_TOKEN:-$(cat "$HOME/.config/company-wiki/token" 2>/dev/null)}"
-curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.7.0" https://wiki.tvbs.ai/api/me
+curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.8.0" https://wiki.tvbs.ai/api/me
 ```
 
 成功後用一兩句話告訴使用者：已連結到他的帳號（`user.name`），之後只要說「把這份報告上傳到公司 wiki」就可以；要取消連結，到 https://wiki.tvbs.ai/settings/tokens 按「撤銷」。
@@ -237,10 +237,10 @@ template: doc        # 長篇、要從頭讀到尾的報告用 doc；一頁看�
 
 ```bash
 TOKEN="${COMPANY_WIKI_TOKEN:-$(cat "$HOME/.config/company-wiki/token" 2>/dev/null)}"
-curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.7.0" https://wiki.tvbs.ai/api/me
+curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.8.0" https://wiki.tvbs.ai/api/me
 ```
 
-成功回應：`{ "success": true, "user": { "handle": "…", "email": "…", "name": "…" }, "teams": [{ "slug": "…", "name": "…", "role": "owner" }], "skill": { "yours": "0.7.0", "latest": "0.7.0", "update": false } }`。`skill.update` 是 true 時，照 **[更新這份說明]** 在回覆最後提一句，不要因此中斷或延後上傳。
+成功回應：`{ "success": true, "user": { "handle": "…", "email": "…", "name": "…" }, "teams": [{ "slug": "…", "name": "…", "role": "owner" }], "skill": { "yours": "0.8.0", "latest": "0.8.0", "update": false } }`。`skill.update` 是 true 時，照 **[更新這份說明]** 在回覆最後提一句，不要因此中斷或延後上傳。
 
 使用回應的 handle 與 teams 選空間，不要猜測身分或團隊 slug。`role` 是使用者在該團隊的角色：`owner`（管理者）、`member`（編輯者）可以上傳；`viewer`（檢視者）**只能看、不能上傳或刪除**，選空間時不要提供這些團隊。若失敗，依錯誤處理停止，不要繼續上傳。
 
@@ -427,17 +427,19 @@ curl -s --max-time 15 -G https://wiki.tvbs.ai/api/docs \
 | `project` | 專案名稱 |
 | `tag` | 有這個標籤的；`untagged=1` 改列沒有標籤的（兩個不能同時送） |
 | `visibility` | `company`、`team` 或 `private` |
-| `sort` | `updated`（預設，最近更新的在前；`who=shared` 時是最近分享的在前）或 `title` |
+| `sort` | `updated`（預設，最近更新的在前；`who=shared` 時是最近分享的在前）、`title`，或 `size`（檔案最大的在前） |
 | `facets=1` | 回應多一個 `facets`：每個篩選選項有幾份，用來告訴使用者有哪些空間、專案、標籤 |
 | `offset` | 下一頁：填上一次回應的 `nextOffset` |
 
 看不懂的值會得到 400，訊息會說是哪一個。舊的 `mine=1` 還能用，等同 `who=mine`。
 
-回應為 `{ "success": true, "docs": […], "nextOffset": 200 }`，只包含有權讀取的文件，每次最多 200 筆；`nextOffset` 是 `null` 代表沒有下一頁了。每筆包含 `url`、`space`、`spaceName`（團隊名稱或「某某 的空間」）、`project`、`filename`、`title`、`tags`、`visibility`、`uploader: { handle, name }`、`createdAt`、`updatedAt`，以及：
+回應為 `{ "success": true, "docs": […], "nextOffset": 200 }`，只包含有權讀取的文件，每次最多 200 筆；`nextOffset` 是 `null` 代表沒有下一頁了。每筆包含 `url`、`space`、`spaceName`（團隊名稱或「某某 的空間」）、`project`、`filename`、`title`、`tags`、`visibility`、`uploader: { handle, name }`、`size`（目前內容的位元組數，不含舊版）、`createdAt`、`updatedAt`，以及：
 - `shares`：另外分享給幾個人和團隊。只有能修改這份文件的人拿得到數字，其他人是 `null`。
 - `sharedWithMe`：別人分享給你時是 `{ by, team, at }`（誰分享的、透過哪個團隊，直接分享給你時 `team` 是 `null`），否則是 `null`。
 
 使用者問「我有哪些文件」、「我在 X 專案的報告」時用 `who=mine` 加上條件；問「別人分享給我什麼」時用 `who=shared`。文件很多時先用 `facets=1` 看分布，再縮小範圍。
+
+使用者問「哪些文件最大」、「我用了多少空間」時，用 `who=mine&sort=size`（或 `space=t/<slug>&sort=size` 看團隊），把 `size` 換成 MB 回報（1 MB = 1,000,000 bytes，跟網頁一致）。`size` 只是目前的內容；含舊版和垃圾桶的總用量在網頁上：自己的在「我的文件」最上面（https://wiki.tvbs.ai/docs?who=mine ），團隊的在團隊頁，只有成員看得到。想省空間時，建議刪掉不需要的舊版（見 **[整理文件流程]** 的「還原舊版、刪除舊版」，刪除前一定要使用者同意），或先依 **[圖片處理]** 壓縮再重新上傳。重新上傳後，原本的大檔會留成舊版，要真的省下空間，還得在使用者同意後刪掉那個舊版。`sort=size` 只看目前內容，看不出舊版有多大；舊版大小在 `GET /api/doc/history` 回應的 `versions[].size`。
 
 ### 讀取單份文件 HTML
 
