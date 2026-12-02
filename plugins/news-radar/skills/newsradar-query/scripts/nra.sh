@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One request to the NewsRadar API, with the key taken from the environment. The skill's fallback: its CLI
-# (SKILL.md) pairs for a personal key and sends requests; this script is for a network that must go through a proxy
-# and a machine that, as its person says, has no Node 22 and cannot have Node 22 installed. It reads a key from
-# NEWSRADAR_API_KEY only, never the CLI's files.
+# (SKILL.md) pairs for a personal key and sends requests; this script is for a network that must go through a proxy,
+# a machine that, as its person says, has no Node 22 and cannot have Node 22 installed, and an environment that sets
+# NODE_EXTRA_CA_CERTS, where the CLI refuses to run (curl here never gets that variable, see CURL_VARIABLES). It
+# reads a key from NEWSRADAR_API_KEY only, never the CLI's files.
 #
 #   scripts/nra.sh GET  /v1/dimensions/category
 #   scripts/nra.sh POST /v1/articles/search '{"q": "颱風", "size": 5}'
@@ -40,7 +41,7 @@ unset NEWSRADAR_API_KEY
 MAX_SECONDS=35 # the service gives up after 30 s
 # Many times the largest page (/llms-full.txt is under 200 KB).
 MAX_BYTES=8388608 # 8 MiB, of an answer or of a body file (SKILL.md says the same)
-SKILL_VERSION=0.3.0 # the plugin's version (.claude-plugin/plugin.json), sent in X-Client
+SKILL_VERSION=0.3.1 # the plugin's version (.claude-plugin/plugin.json), sent in X-Client
 KEY_PATTERN='^nr[ap]_(dev|stg|prd)_[0-9A-Za-z]{43}$' # a team key (nra_) or a personal key (nrp_)
 # Any secret a caller may hold, anywhere in a text: a team key, a personal key, or a pairing's device code (nrd_).
 SECRET_SHAPE='nr[apd]_(dev|stg|prd)_[0-9A-Za-z]{43}'
