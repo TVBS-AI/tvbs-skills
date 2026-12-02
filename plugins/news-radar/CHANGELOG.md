@@ -1,0 +1,34 @@
+# Changelog
+
+## [0.3.0] - 2026-11-24
+### Changed
+- A personal key now comes from pairing: the skill runs the NewsRadar CLI as
+  `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 <command>)`, shows the person a link and a code to approve with their
+  company account, and the key is stored by the CLI, never in the conversation. Requests go through the CLI's
+  `request`. Team keys are for services and CI only. Running from `/` keeps a checkout's `.npmrc`, its
+  `node_modules` and the programs in its `node_modules/.bin` (which npm puts on the PATH it builds from the working
+  directory) from choosing what runs, as long as the caller's environment is clean: its `PATH`
+  and its `npm_config_*` variables do not already carry the checkout. A body goes on stdin or by absolute path:
+  a relative `--data @<file>` now resolves against `/`.
+- `scripts/nra.sh` is the fallback for networks that need a proxy and machines that cannot have Node 22. It takes personal
+  keys (`nrp_`) as well as team keys from `NEWSRADAR_API_KEY`, sends `DELETE`, and refuses the two pairing calls and
+  any path with a `.`, `..` or empty segment, or with a percent-encoded control character (`%0A` and the like). A
+  device code (`nrd_`) is refused wherever a key is.
+- What to do when `auth status` says the key in `NEWSRADAR_API_KEY` no longer works (fix or unset it, do not pair),
+  when `npx` itself fails, and when the service names another CLI version than the skill's.
+- When the CLI says `could not reach … (<code>)`, the agent switches to `scripts/nra.sh` only if the code is one of
+  the connection codes SKILL.md lists (failures while connecting, such as `ENOTFOUND`, `ECONNREFUSED`, `ETIMEDOUT`)
+  and the network must go through a proxy; with any other code, a certificate or TLS one or one not listed, it stops
+  and tells the person, as it does when `auth logout` cannot connect; when it cannot tell whether the network needs a
+  proxy, it tells the person and asks. The CLI's other failures (of `auth login`, `auth logout` or `request`) are
+  told to the person, not routed to the script. A personal key in `NEWSRADAR_API_KEY` that lacks a scope is replaced
+  or unset by the person, not paired around, whether the CLI or the script sends it.
+
+## [0.2.0] - 2026-11-19
+### Changed
+- The API has a hostname of its own, and `scripts/nra.sh` now sends requests only to it. The addresses 0.1.0 took are
+  no longer accepted: set `NEWSRADAR_API_URL` to the address the error message of `scripts/nra.sh GET /llms.txt` lists.
+
+## [0.1.0] - 2026-11-16
+### Added
+- Initial release
