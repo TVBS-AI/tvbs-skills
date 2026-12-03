@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.2] - 2026-12-03
+### Fixed
+- `scripts/nra.sh` takes the stand-in RoomCord's managed egress puts in `NEWSRADAR_API_KEY`. In 0.3.1 the script
+  refused it, because the stand-in has a key's shape with random letters and digits in place of the environment
+  (`stg`), so a RoomCord room agent could not use the skill at all. A value of that shape whose environment is not
+  `dev`, `stg` or `prd` is never a key: the script sends it only to the hosts it allows, and the egress proxy swaps
+  it for the key. A real key still goes only to a host of its own environment. A stand-in in a path, a body or
+  `NEWSRADAR_AGENT_RUN_ID` is refused like a key. The CLI, `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 <command>)`,
+  still exits 2 there because of `NODE_EXTRA_CA_CERTS`, so a room agent uses the script as 0.3.1 says.
+
 ## [0.3.1] - 2026-12-03
 ### Changed
 - A third case for `scripts/nra.sh`: `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 <command>)` exits 2 for every
