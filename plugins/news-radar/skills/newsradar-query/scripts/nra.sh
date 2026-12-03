@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # One request to the NewsRadar API, with the key taken from the environment. The skill's fallback: its CLI
-# (SKILL.md) pairs for a personal key and sends requests; this script is for a network that must go through a proxy
-# and a machine that, as its person says, has no Node 22 and cannot have Node 22 installed. It reads a key from
-# NEWSRADAR_API_KEY only, never the CLI's files.
+# (SKILL.md) pairs for a personal key and sends requests; this script is for a network that must go through a proxy,
+# a machine that, as its person says, has no Node 22 and cannot have Node 22 installed, and an environment that sets
+# NODE_EXTRA_CA_CERTS, where the CLI refuses to run (curl here never gets that variable, see CURL_VARIABLES). It
+# reads a key from NEWSRADAR_API_KEY only, never the CLI's files.
 #
 #   scripts/nra.sh GET  /v1/dimensions/category
 #   scripts/nra.sh POST /v1/articles/search '{"q": "颱風", "size": 5}'
@@ -13,7 +14,8 @@
 #
 # NEWSRADAR_API_URL   https://<host> of the API, no path: one of ALLOWED_HOSTS below. The key goes nowhere else.
 # NEWSRADAR_API_KEY   a team key (nra_) or a personal key (nrp_), of the environment ALLOWED_HOSTS names for that
-#                     host. It reaches curl on stdin (-K -): never on a command line, never printed.
+#                     host, or the stand-in a managed egress proxy puts there for one (see STAND_IN_PATTERN). It
+#                     reaches curl on stdin (-K -): never on a command line, never printed.
 # NEWSRADAR_AGENT_RUN_ID (optional) is sent as X-Agent-Run-Id, so the calls of one task can be found together:
 #                     1 to 64 letters, digits and . _ : - (a header: a line break in it would add headers of its own).
 #
@@ -40,10 +42,16 @@ unset NEWSRADAR_API_KEY
 MAX_SECONDS=35 # the service gives up after 30 s
 # Many times the largest page (/llms-full.txt is under 200 KB).
 MAX_BYTES=8388608 # 8 MiB, of an answer or of a body file (SKILL.md says the same)
-SKILL_VERSION=0.3.0 # the plugin's version (.claude-plugin/plugin.json), sent in X-Client
+SKILL_VERSION=0.3.2 # the plugin's version (.claude-plugin/plugin.json), sent in X-Client
 KEY_PATTERN='^nr[ap]_(dev|stg|prd)_[0-9A-Za-z]{43}$' # a team key (nra_) or a personal key (nrp_)
-# Any secret a caller may hold, anywhere in a text: a team key, a personal key, or a pairing's device code (nrd_).
-SECRET_SHAPE='nr[apd]_(dev|stg|prd)_[0-9A-Za-z]{43}'
+# RoomCord's managed egress gives an agent a stand-in with a key's shape and random letters and digits, the
+# environment included (measured once, 2026-12-03; RoomCord does not document it). Its proxy swaps it for the key on
+# the hosts it lists. A value of this shape whose environment is not dev, stg or prd is never a key, so it may go to
+# any host of ALLOWED_HOSTS; a real key keeps going only to a host of its own environment.
+STAND_IN_PATTERN='^nr[ap]_[0-9A-Za-z]{3}_[0-9A-Za-z]{43}$'
+# Any secret a caller may hold, anywhere in a text: a team key, a personal key, a pairing's device code (nrd_), or a
+# stand-in for a key.
+SECRET_SHAPE='nr[apd]_[0-9A-Za-z]{3}_[0-9A-Za-z]{43}'
 # Every host the key may be sent to, written out in full, after the environment whose keys it takes (the <env> of
 # nra_<env>_... and nrp_<env>_...): a key goes only to a host of its own environment. A suffix pattern is not enough: a shared hosting
 # domain is open to anybody's service, and a request to one of those would hand over the key. A new host is a new
@@ -182,9 +190,9 @@ if [[ "$path" =~ $PUBLIC_PATTERN ]]; then
   "${CURL[@]}" "${args[@]}" ${body[@]+"${body[@]}"} "${NEWSRADAR_API_URL}${path}" 2>"$tmp/status" ||
     { cat "$tmp/status" >&2; exit 1; }
 else
-  [[ "$key" =~ $KEY_PATTERN ]] ||
+  [[ "$key" =~ $KEY_PATTERN || "$key" =~ $STAND_IN_PATTERN ]] ||
     usage "NEWSRADAR_API_KEY is not set or is not a NewsRadar key (/llms.txt says how to get one; never paste it into a chat)"
-  [[ "$key" == "nra_${host_env}_"* || "$key" == "nrp_${host_env}_"* ]] ||
+  [[ ! "$key" =~ $KEY_PATTERN || "$key" == "nra_${host_env}_"* || "$key" == "nrp_${host_env}_"* ]] ||
     usage "NEWSRADAR_API_KEY is a key of another environment: ${NEWSRADAR_API_URL} takes only keys that start with nra_${host_env}_ or nrp_${host_env}_"
   printf 'header = "Authorization: Bearer %s"\n' "$key" |
     "${CURL[@]}" "${args[@]}" -K - ${body[@]+"${body[@]}"} "${NEWSRADAR_API_URL}${path}" 2>"$tmp/status" ||
