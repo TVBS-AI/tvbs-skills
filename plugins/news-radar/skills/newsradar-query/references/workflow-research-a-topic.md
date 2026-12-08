@@ -52,7 +52,7 @@ printf 'header = "Authorization: Bearer %s"\n' "$NEWSRADAR_API_KEY" | curl -q -s
 
 ## 步驟 2：要完整、不重不漏的清單：改用 keyword 依時間排序
 
-`mode: "keyword"`（`q` 的每個詞都要出現）加 `sort: "published_at"`（新到舊）。改用 keyword 時把 `q` 縮短成一兩個關鍵詞：每個詞都要出現，整句話會漏掉大部分的報導；超過 300 字回 400。第一頁帶 `include: ["facets"]`：`meta.total.value` 是符合的篇數（`relation` 是 `gte` 時是下限），`meta.facets` 是各來源、分類與關鍵字的篇數。
+`mode: "keyword"`（`q` 的每個詞都要出現）加 `sort: "published_at"`（新到舊）。改用 keyword 時把 `q` 縮短成一兩個關鍵詞：每個詞都要出現，整句話會漏掉大部分的報導；超過 300 字回 400。第一頁帶 `include: ["facets"]`：`meta.total.value` 是符合的篇數（`relation` 是 `gte` 時是下限），`meta.facets` 是各來源、分類與關鍵字的篇數。keyword 比對標題、AI 摘要與內文，所以只是順帶提到的文章也算在內；結果預設不帶內文，這些文章的標題、摘要看不到這個詞。中文詞可能拆成單字比對（同一個欄位裡每個字都要出現），`include` 加 `"highlight"` 時也逐字標示。只要篇數時 `size` 給 1。要「以這個議題為主」的篇數，不帶 `q`、改用 `filters.keywords`（AI 標注的關鍵字，值要完全相同，可從 `meta.facets` 的關鍵字看）再搜尋一次，兩個數字都告訴使用者並說明差別。
 
 ### 範例：關鍵字比對、新到舊，並統計來源、分類與關鍵字
 
@@ -176,6 +176,7 @@ printf 'header = "Authorization: Bearer %s"\n' "$NEWSRADAR_API_KEY" | curl -q -s
 - 沒看 `meta.warnings`：請求照常完成，但結果可能與你想的不同，每個回應都要看。`filters` 的值不存在不是錯誤：結果是空的，`meta.warnings` 帶 `unknown_source:<值>` 或 `unknown_category:<值>`。合法的來源與分類值以 `GET /v1/dimensions/source`、`GET /v1/dimensions/category` 查到的為準（做法見〈各分類最重要的新聞〉，`/docs/workflows/top-stories.md`）。
 - 時間範圍：預設最近 7 天，`date_from` 到 `date_to` 最多 400 天，超過回 400 `date_range_too_wide`。只給日期時以台北時間計（`date_to` 包含那一天整天）；帶時間時一定要帶時區（例如 `+08:00` 或 `Z`），沒帶回 400。
 - 拿步驟 1 的結果翻頁當完整的清單：最多 200 筆、交界可能重複或漏一篇、沒有 `total`。要完整的清單用步驟 2、3。
+- 翻完 keyword 的結果自己濾一次來算篇數：一頁最多 100 篇，幾百篇就要十幾個請求。篇數看 `meta.total`；以議題為主的篇數用不帶 `q` 的 `filters.keywords`；每天或各來源幾篇用 `POST /v1/stats/articles`。
 - 拿不同請求的 `relevance` 比較：它只在同一個請求裡能比。
 - 每一頁都要 `facets`：每一頁都多花一筆查詢。
 
