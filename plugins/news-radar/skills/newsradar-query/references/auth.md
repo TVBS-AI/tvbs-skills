@@ -35,7 +35,7 @@ export NEWSRADAR_API_URL="<API 的網址>"
 read -rs NEWSRADAR_API_KEY && export NEWSRADAR_API_KEY
 ```
 
-〈取得 key〉的 CLI 指令是 POSIX shell（bash 或 zsh）的寫法；在別的 shell（例如 Windows 上）照同樣的重點改寫：從 checkout 管不到的目錄執行同一個釘住版本的 `npx -y @tvbs-ai/newsradar@0.1.1 …`，body 從 stdin 或以絕對路徑送。
+〈取得 key〉的 CLI 指令是 POSIX shell（bash 或 zsh）的寫法；在別的 shell（例如 Windows 上）照同樣的重點改寫：從 checkout 管不到的目錄執行同一個釘住版本的 `npx -y @tvbs-ai/newsradar@0.2.0 …`，body 從 stdin 或以絕對路徑送。
 
 各端點參考裡的指令都這樣送 key：用 shell 內建的 `printf` 從 `NEWSRADAR_API_KEY` 讀出，經 stdin 交給 curl（`-K -`），key 不會出現在任何程序的參數裡。自己寫程式時也一樣從環境變數讀，不要寫進程式碼或指令列。
 
@@ -62,7 +62,7 @@ read -rs NEWSRADAR_API_KEY && export NEWSRADAR_API_KEY
 
 ## 取得 key
 
-key 只發給 TVBS 同仁，個人 key 要以 TVBS 的公司帳號登入才能取得。人與替人工作的 agent 用個人 key（`nrp_` 開頭），以配對取得：agent 執行 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 auth login --no-wait)`，把它印出的網址與代碼交給人；人打開網址、以公司帳號登入，核對代碼與名稱後按允許；agent 再執行一次 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 auth login --no-wait)`，key 就存進 CLI 自己的檔案，之後以 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 request <METHOD> <path>)` 送出請求。CLI 的每個子指令都照這個寫法執行，例如 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 auth status)` 與 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 auth logout)`；括號裡的目錄是 `/`，所以相對的 `--data @<檔案>` 以 `/` 為準：body 用 `--data -` 從 stdin 送（在 `)` 後面接 `< <檔案>`），或寫檔案的絕對路徑。這些指令是 POSIX shell 的寫法。key 不經過對話：不要印出它，也不要貼進對話。個人 key 90 天到期。不用了或疑似外洩時，到 API 網址的 `/account` 頁撤銷它（或執行 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 auth logout)`），之後再配對一次。給服務與 CI 用的 team key 向 TVBS AI 部門申請（`nra_` 開頭），並說明需要哪些 scope；把它放進環境變數 `NEWSRADAR_API_KEY`，不要寫進程式或 commit。
+key 只發給 TVBS 同仁，個人 key 要以 TVBS 的公司帳號登入才能取得。人與替人工作的 agent 用個人 key（`nrp_` 開頭），以配對取得：agent 執行 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth login --no-wait)`，把它印出的網址與代碼交給人；人打開網址、以公司帳號登入，核對代碼與名稱後按允許；agent 再執行一次 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth login --no-wait)`，key 就存進 CLI 自己的檔案，之後以 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 request <METHOD> <path>)` 送出請求。CLI 的每個子指令都照這個寫法執行，例如 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth status)` 與 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth logout)`；括號裡的目錄是 `/`，所以相對的 `--data @<檔案>` 以 `/` 為準：body 用 `--data -` 從 stdin 送（在 `)` 後面接 `< <檔案>`），或寫檔案的絕對路徑。這些指令是 POSIX shell 的寫法。key 不經過對話：不要印出它，也不要貼進對話。個人 key 90 天到期。不用了或疑似外洩時，到 API 網址的 `/account` 頁撤銷它（或執行 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth logout)`），之後再配對一次。給服務與 CI 用的 team key 向 TVBS AI 部門申請（`nra_` 開頭），並說明需要哪些 scope；把它放進環境變數 `NEWSRADAR_API_KEY`，不要寫進程式或 commit。
 
 ## 401、403、429
 
@@ -534,7 +534,7 @@ curl -q -sS "$NEWSRADAR_API_URL/v1/auth/whoami"
   "error": {
     "code": "unauthenticated",
     "message": "缺少 API key",
-    "hint": "以 header `Authorization: Bearer <key>` 帶上這個環境的 key；沒有 key 的話，以配對取得個人 key：執行 `(cd / && npx -y @tvbs-ai/newsradar@0.1.1 auth login)`，再到它印出的網址以公司帳號登入、核對代碼後允許；給服務與 CI 用的 team key 向 TVBS AI 部門申請；說明見 /llms.txt（不需要 key）",
+    "hint": "以 header `Authorization: Bearer <key>` 帶上這個環境的 key；沒有 key 的話，以配對取得個人 key：執行 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth login)`，再到它印出的網址以公司帳號登入、核對代碼後允許；給服務與 CI 用的 team key 向 TVBS AI 部門申請；說明見 /llms.txt（不需要 key）",
     "retryable": false,
     "field": null,
     "request_id": "req_8e207dd720dde336a4a18953255df6f1"
