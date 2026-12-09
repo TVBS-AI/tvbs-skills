@@ -1087,7 +1087,7 @@ curl -q -sS "$NEWSRADAR_API_URL/v1/articles/search" -H 'Content-Type: applicatio
   "error": {
     "code": "unauthenticated",
     "message": "缺少 API key",
-    "hint": "以 header `Authorization: Bearer <key>` 帶上這個環境的 key；沒有 key 的話，以配對取得個人 key：執行 `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 auth login)`，再到它印出的網址以公司帳號登入、核對代碼後允許；給服務與 CI 用的 team key 向 TVBS AI 部門申請；說明見 /llms.txt（不需要 key）",
+    "hint": "以 header `Authorization: Bearer <key>` 帶上這個環境的 key；沒有 key 的話，以配對取得個人 key：執行 `(cd / && npx -y @tvbs-ai/newsradar@0.2.1 auth login)`，再到它印出的網址以公司帳號登入、核對代碼後允許；給服務與 CI 用的 team key 向 TVBS AI 部門申請；說明見 /llms.txt（不需要 key）",
     "retryable": false,
     "field": null,
     "request_id": "req_60a8a0bcb72dce010a3dc202f3df105d"

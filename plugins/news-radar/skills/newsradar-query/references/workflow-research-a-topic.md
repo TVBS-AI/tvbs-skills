@@ -52,7 +52,7 @@ printf 'header = "Authorization: Bearer %s"\n' "$NEWSRADAR_API_KEY" | curl -q -s
 
 ## 步驟 2：要完整、不重不漏的清單：改用 keyword 依時間排序
 
-`mode: "keyword"`（`q` 的每個詞都要出現）加 `sort: "published_at"`（新到舊）。改用 keyword 時把 `q` 縮短成一兩個關鍵詞：每個詞都要出現，整句話會漏掉大部分的報導；超過 300 字回 400。第一頁帶 `include: ["facets"]`：`meta.total.value` 是符合的篇數（`relation` 是 `gte` 時是下限），`meta.facets` 是各來源、分類與關鍵字的篇數。keyword 比對標題、AI 摘要與內文，所以只是順帶提到的文章也算在內；結果預設不帶內文，這些文章的標題、摘要看不到這個詞。中文詞可能拆成單字比對（同一個欄位裡每個字都要出現），`include` 加 `"highlight"` 時也逐字標示。只要篇數時 `size` 給 1。要「以這個議題為主」的篇數，不帶 `q`、改用 `filters.keywords`（AI 標注的關鍵字，值要完全相同，可從 `meta.facets` 的關鍵字看）再搜尋一次，兩個數字都告訴使用者並說明差別。
+`mode: "keyword"`（`q` 的每個詞都要出現）加 `sort: "published_at"`（新到舊）。改用 keyword 時把 `q` 縮短成一兩個關鍵詞：每個詞都要出現，整句話會漏掉大部分的報導；超過 300 字回 400。第一頁帶 `include: ["facets"]`：`meta.total.value` 是符合的篇數（`relation` 是 `gte` 時是下限），`meta.facets` 是各來源、分類與關鍵字的篇數。keyword 比對標題、AI 摘要與內文，所以只是順帶提到的文章也算在內；結果預設不帶內文，這些文章的標題、摘要看不到這個詞。中文詞可能拆成單字比對（同一個欄位裡每個字都要出現），`include` 加 `"highlight"` 時也逐字標示。只要篇數時 `size` 給 1。要「以這個議題為主」的篇數，不帶 `q`、改用 `filters.keywords`（AI 標注的關鍵字，值要完全相同，可從 `meta.facets` 的關鍵字看）再搜尋一次，兩個數字都告訴使用者並說明差別。兩次搜尋用同一段時間（相同的 `date_from`、`date_to`），回答時標明每個數字是哪一種算法、哪一段時間。
 
 ### 範例：關鍵字比對、新到舊，並統計來源、分類與關鍵字
 
@@ -183,3 +183,4 @@ printf 'header = "Authorization: Bearer %s"\n' "$NEWSRADAR_API_KEY" | curl -q -s
 ## 還做不到的
 
 - 誰先報、一件事有沒有被某家報導：尚未提供。要找時間範圍內最早的一篇，用步驟 3 走到最後一頁（依時間排序是新到舊）。
+- 只算標題或摘要提到某個詞的篇數：沒有只比對這兩個欄位的搜尋。不要翻頁自己挑，給步驟 2 的兩個數字並說明差別。

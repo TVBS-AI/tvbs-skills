@@ -42,7 +42,7 @@ unset NEWSRADAR_API_KEY
 MAX_SECONDS=35 # the service gives up after 30 s
 # Many times the largest page (/llms-full.txt is under 200 KB).
 MAX_BYTES=8388608 # 8 MiB, of an answer or of a body file (SKILL.md says the same)
-SKILL_VERSION=0.4.0 # the plugin's version (.claude-plugin/plugin.json), sent in X-Client
+SKILL_VERSION=0.4.1 # the plugin's version (.claude-plugin/plugin.json), sent in X-Client
 KEY_PATTERN='^nr[ap]_(dev|stg|prd)_[0-9A-Za-z]{43}$' # a team key (nra_) or a personal key (nrp_)
 # RoomCord's managed egress gives an agent a stand-in with a key's shape and random letters and digits, the
 # environment included (measured once, 2026-12-03; RoomCord does not document it). Its proxy swaps it for the key on
@@ -135,7 +135,7 @@ done
 if has_odd_segment "${path%%\?*}" || has_odd_segment "${decoded%%\?*}"; then
   usage "the path has a . or .. or an empty segment (or one written with %): write the path it stands for"
 fi
-host_env='' addresses=''
+host_env='' addresses='' label=''
 for ((i = 0; i < ${#ALLOWED_HOSTS[@]}; i += 2)); do
   label="internal testing"
   [[ "${ALLOWED_HOSTS[i]}" != prd ]] || label="production"
