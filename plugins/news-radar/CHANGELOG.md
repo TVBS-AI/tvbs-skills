@@ -1,9 +1,25 @@
 # Changelog
 
+## [0.4.1] - 2026-12-09
+
+- Pin the CLI to `(cd / && npx -y @tvbs-ai/newsradar@0.2.1 <command>)`. It no longer refuses to run when
+  `NODE_EXTRA_CA_CERTS` is set: it trusts only the certificate authorities Node ships with, so a certificate
+  re-signed on the way is refused (exit 1, with a sentence that says the CLI ignored the variable). On a Node too old
+  to do that (before 22.19, or 24.5 on Node 24) it still exits 2; tell the person, do not use the script.
+- Run one check first that prints only whether `NEWSRADAR_API_URL`, `NEWSRADAR_API_KEY` and `NODE_EXTRA_CA_CERTS`
+  are set (`url=`, `key=`, `ca=`). It never prints the key, and prints the URL only when it is one the CLI takes.
+- Send an environment where both the key and `NODE_EXTRA_CA_CERTS` are set (a RoomCord room agent with managed
+  egress) to `scripts/nra.sh` before the CLI runs, the same environments 0.4.0 sent there after the CLI's exit 2.
+- An agent that answers many people (a RoomCord room agent) never pairs: the key would be the person's who approved
+  it, used for everyone. Such an agent also leaves choosing the environment to whoever runs it.
+- After choosing the environment, prefix each line with `export NEWSRADAR_API_URL=<the chosen URL>;`, staging too.
+- Count with `q` and with `filters.keywords` over the same time range, and say which count is which and the range.
+  There is no search for articles whose title or summary alone has a word: do not page through results to count.
+
 ## [0.4.0] - 2026-12-08
 
 - Use production at `https://newsradar-api.tvbs.ai`; staging at `https://newsradar-api.tvbs.dev` is for internal testing.
-- Pin the CLI to `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 <command>)`, which supports production pairing and requests.
+- Pin the CLI to `(cd / && npx -y @tvbs-ai/newsradar@0.2.1 <command>)`, which supports production pairing and requests.
 - Allow both exact origins in `scripts/nra.sh`. Real keys stay within their own environment; managed egress stand-ins
   may reach either allowed host.
 - Say what `meta.total` of a keyword search counts: the query in the title, the AI summary or the content,
@@ -17,12 +33,12 @@
   (`stg`), so a RoomCord room agent could not use the skill at all. A value of that shape whose environment is not
   `dev`, `stg` or `prd` is never a key: the script sends it only to the hosts it allows, and the egress proxy swaps
   it for the key. A real key still goes only to a host of its own environment. A stand-in in a path, a body or
-  `NEWSRADAR_AGENT_RUN_ID` is refused like a key. The CLI, `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 <command>)`,
+  `NEWSRADAR_AGENT_RUN_ID` is refused like a key. The CLI, `(cd / && npx -y @tvbs-ai/newsradar@0.2.1 <command>)`,
   still exits 2 there because of `NODE_EXTRA_CA_CERTS`, so a room agent uses the script as 0.3.1 says.
 
 ## [0.3.1] - 2026-12-03
 ### Changed
-- A third case for `scripts/nra.sh`: `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 <command>)` exits 2 for every
+- A third case for `scripts/nra.sh`: `(cd / && npx -y @tvbs-ai/newsradar@0.2.1 <command>)` exits 2 for every
   command where `NODE_EXTRA_CA_CERTS` is set, as in RoomCord room agents, whose egress proxy is trusted through it.
   The case applies only when `NEWSRADAR_API_KEY` is set, because there the key comes from whoever runs the
   environment. The script hands curl none of that variable or the other certificate variables, so only the system's
@@ -35,7 +51,7 @@
 ## [0.3.0] - 2026-11-24
 ### Changed
 - A personal key now comes from pairing: the skill runs the NewsRadar CLI as
-  `(cd / && npx -y @tvbs-ai/newsradar@0.2.0 <command>)`, shows the person a link and a code to approve with their
+  `(cd / && npx -y @tvbs-ai/newsradar@0.2.1 <command>)`, shows the person a link and a code to approve with their
   company account, and the key is stored by the CLI, never in the conversation. Requests go through the CLI's
   `request`. Team keys are for services and CI only. Running from `/` keeps a checkout's `.npmrc`, its
   `node_modules` and the programs in its `node_modules/.bin` (which npm puts on the PATH it builds from the working
