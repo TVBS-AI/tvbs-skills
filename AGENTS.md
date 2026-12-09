@@ -23,6 +23,7 @@ When `SKILL.md` or any plugin file is modified:
 3. **Commit** with version in message: `feat(team-wiki): add tag suggestions v0.2.0`
 4. If the plugin exists in both repos (`agent-skills` and `tvbs-skills`), sync both and bump versions together
 5. **company-wiki only**: also change the version inside `skills/wiki-publish/SKILL.md` (the line 「這份說明的版本是 …」 and every `X-Wiki-Skill: …` header) to the new `plugin.json` version. The wiki compares this header with `plugin.json` on `main` to tell colleagues their skill is out of date, so a mismatch makes every agent look outdated (or hides real updates).
+6. **tvbs-trends only**: the RoomCord edition in `roomcord/tvbs-trends/` copies sections from `plugins/tvbs-trends/skills/trends-query/SKILL.md`. After changing that file, run `python3 roomcord/tvbs-trends/pack_skill.py` and `python3 -m unittest discover -s roomcord/tvbs-trends`, and commit the regenerated `roomcord/tvbs-trends/SKILL.md`. Publishing it to the RoomCord market is a separate step (see `roomcord/tvbs-trends/README.md`).
 
 ### CHANGELOG.md Format
 
