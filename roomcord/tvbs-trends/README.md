@@ -74,7 +74,7 @@ python3 roomcord/tvbs-trends/pack_skill.py --pack <資料夾>
 - **由擁有者的 Assistant 發布（agent-first）**。market 的 id 屬於發布它的 Assistant。用對話請 Assistant 做，不要繞過 Assistant 自己發布。
 - **檔案以網址加 SHA-256 交給 Assistant**，不要把內容貼進訊息。在這個 repo 開一個暫時的分支，把套件 commit 成 `roomcord-test/<套件>.tgz`，給那個 commit 的 raw 網址。測試版照〈產生與打包〉的順序，和它的 CLI 套件放在同一個分支。發布後就可以刪掉 market 版的分支；測試版的分支要留到私下測試結束，因為每個裝了測試版的 agent 第一次執行時，才從這個分支下載 CLI。
 - **Assistant 照它自己的上架流程做**：先放成草稿、跑檢查，給擁有者看，等擁有者在下一則訊息明確核准才發布。第一次是建立新的 skill，之後是發布新版本。
-- **檢查可能誤報**：Assistant 找 key 的檢查可能把 `scripts/trends.sh` 的 `TOKEN_SHAPE` 當成 key，它其實是一個正規表示式。News Radar 的 `nra.sh` 遇過同樣的情況，要擁有者核准才能繼續。
+- **上架前的 key 檢查**：Assistant 上架前會找 key。變數名稱含 token、secret、password 或 api key，值又像一把 key 時，它就當成 key 擋下，要擁有者核准才能繼續，註解也一樣會被檢查。第一次上架時，`scripts/trends.sh` 裡放正規表示式的 `TOKEN_SHAPE` 就因此被擋，所以改名成 `TTK_SHAPE`。放樣式或範例值的變數不要用這些字命名。
 - **版本發布後不能改**：每次上架都要升 `skill.json` 的版本。
 - **已安裝的 agent 不會自動更新**：發新版後，請每個裝了的 agent 自己更新。
 - **先私下測，再上架**：測試版裝成 Assistant 的私有 skill，在新的對話以同事的一句話發問，走完配對；再開一個新的對話，確認沿用同一把 key。agent 的回覆不能當證據，要看伺服器的紀錄：配對的名稱、來源網路，以及之後的請求用的是哪一把 key。

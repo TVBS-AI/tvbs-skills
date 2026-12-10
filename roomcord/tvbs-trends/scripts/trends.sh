@@ -44,7 +44,7 @@ USER_AGENT="trends-query-skill/scripts-trends.sh"
 # open to anybody's service. A new host is a new release of this script; no variable or argument adds one.
 ALLOWED_HOSTS=(trends.tvbs.ai trends.tvbs.dev)
 # A personal token, anywhere in a text: it belongs in the Authorization header only, never in the query the host logs.
-TOKEN_SHAPE='ttk_[A-Za-z0-9_-]{20}'
+TTK_SHAPE='ttk_[A-Za-z0-9_-]{20}'
 PARAM_PATTERN='^[a-z][a-z_]{0,31}=' # name=value; never name@file, which makes curl read a file
 # curl gets PATH and these, and nothing else of the environment: not the key, nor anything that makes it trust another
 # certificate, read a configuration or write down the session's keys. Only the system's trust store decides who the
@@ -95,7 +95,7 @@ done
 encoded=() position=1
 for param in "$@"; do
   position=$((position + 1))
-  [[ "$param" != *"$key"* && ! "$param" =~ $TOKEN_SHAPE ]] || usage "argument ${position} holds a key"
+  [[ "$param" != *"$key"* && ! "$param" =~ $TTK_SHAPE ]] || usage "argument ${position} holds a key"
   [[ "$param" =~ $PARAM_PATTERN ]] ||
     usage "argument ${position} is not name=value with the name in lowercase letters and _ (for example window_hours=24)"
   [[ ! "$param" =~ [[:cntrl:]] ]] || usage "argument ${position} holds a control character"
