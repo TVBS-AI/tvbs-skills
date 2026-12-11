@@ -3,8 +3,8 @@
 The Claude Code skill (plugins/tvbs-trends/skills/trends-query/) stays the one source of what an agent needs to know
 about the API: which command answers which question, the options, the response envelope and the common cases. The
 RoomCord edition takes those sections as they are and writes its own text only where a RoomCord agent differs: it
-always uses one server; an agent whose owner set a key in managed egress sends through scripts/trends.sh and never
-pairs; any other agent pairs once with the CLI, pinned to CLI_VERSION, and keeps the key in its home.
+always uses one server and one CLI, pinned to CLI_VERSION; an agent that RoomCord supplies a key to runs the data
+commands at once and never pairs; any other agent pairs once and keeps the key in its home.
 
     python3 pack_skill.py                     renders SKILL.md (the market build) from SKILL.template.md
     python3 pack_skill.py --pack DIR          writes DIR/trends-query-<version>.tgz and prints its SHA-256
@@ -27,9 +27,9 @@ SKILL.template.md is SKILL.md with directives, each alone on its line, and place
 
 A section's text runs from its heading to the next heading of any level, so a section never brings its subsections.
 The Claude Code skill runs `npx -y @tvbs-ai/tvbs-trends@latest`; an included section has each such command written
-the build's way, and nothing of it is left. The package holds, at its root, SKILL.md, skill.yaml (the manifest, with
-the SHA-256 of every other file) and scripts/. Every entry has mtime 0 and owner 0, so packing one commit twice gives
-the same bytes.
+the build's way, and nothing of it is left. The package holds, at its root, SKILL.md and skill.yaml (the manifest,
+with the SHA-256 of every other file); the test build also holds scripts/test-cli.sh. Every entry has mtime 0 and
+owner 0, so packing one commit twice gives the same bytes.
 """
 
 from __future__ import annotations
@@ -56,9 +56,11 @@ CLAUDE_CODE_SKILL = REPO / "plugins/tvbs-trends/skills/trends-query"
 REGENERATE = "python3 roomcord/tvbs-trends/pack_skill.py"
 
 CLI_PACKAGE = "@tvbs-ai/tvbs-trends"
-# The CLI the RoomCord edition runs. 0.4.0 trusts only Node's bundled certificate authorities, so it runs where
-# RoomCord sets NODE_EXTRA_CA_CERTS.
-CLI_VERSION = "0.4.0"
+# The CLI the RoomCord edition runs. 0.5.0 is the first that uses the key RoomCord supplies: inside a RoomCord agent
+# it sends TVBS_TRENDS_API_KEY through RoomCord's egress proxy, accepts the certificate the proxy re-signs, and
+# reports the agent's tenant id. Earlier versions trust only Node's bundled certificate authorities, so they cannot
+# connect once the proxy handles the host.
+CLI_VERSION = "0.5.0"
 CLAUDE_CODE_CLI = f"npx -y {CLI_PACKAGE}@latest"
 CLI_PIN = re.compile(rf"{re.escape(CLI_PACKAGE)}@([0-9A-Za-z.-]+)")
 CLI_MENTION = re.compile(r"\bCLI (\d+\.\d+\.\d+)")
@@ -342,10 +344,7 @@ def package_files(rendered: str, meta: Mapping[str, str], build: Build) -> dict[
     head = frontmatter(rendered)
     if head.get("name") != build.id:
         raise ValueError(f"SKILL.md's name is {head.get('name')!r}, the market id is {build.id!r}")
-    files = {
-        "SKILL.md": PackageFile(rendered.encode(), FILE_MODE),
-        "scripts/trends.sh": PackageFile((SCRIPTS / "trends.sh").read_bytes(), SCRIPT_MODE),
-    }
+    files = {"SKILL.md": PackageFile(rendered.encode(), FILE_MODE)}
     if build.kind == "test":
         files["scripts/test-cli.sh"] = PackageFile(filled_test_cli(build), SCRIPT_MODE)
     yaml = manifest(meta, build, head["description"], files)

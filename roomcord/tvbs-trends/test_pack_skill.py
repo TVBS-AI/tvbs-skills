@@ -24,7 +24,7 @@ META = ps.load_meta()
 MARKET = ps.market_build(META)
 TEST = ps.testing_build(META, "https://example.com/cli/tvbs-ai-tvbs-trends.tgz", "0" * 64)
 H1 = "TVBS Trends 趨勢查詢（RoomCord）"
-# Sections the RoomCord edition takes whole; 選對指令 and 常用指令範例 come after a line of its own.
+# Sections the RoomCord edition takes whole.
 TAKEN_WHOLE = (
     "共用參數",
     "各指令專屬參數",
@@ -35,7 +35,8 @@ TAKEN_WHOLE = (
     "`digest` 的 `data`",
     "常見情境對應",
 )
-TAKEN_AFTER_A_LINE = ("選對指令（最重要）", "常用指令範例")
+# Taken whole too, with their CLI commands written the build's way.
+TAKEN_WITH_COMMANDS = ("選對指令（最重要）", "常用指令範例")
 # How each build writes a CLI command, matched independently of pack_skill.py so the tests can undo it.
 BUILD_COMMAND = {
     "market": re.compile(rf"\(cd / && npx -y @tvbs-ai/tvbs-trends@{re.escape(ps.CLI_VERSION)} ([^)\n]+)\)"),
@@ -75,6 +76,15 @@ def npm_package(path: Path, name: str = ps.CLI_PACKAGE, version: str = ps.CLI_VE
     return path
 
 
+def bullet(section: str, start: str) -> list[str]:
+    """The one top-level bullet of `section` that starts with `start`, then each of its indented bullets."""
+    lines = section.splitlines()
+    (first,) = [i for i, line in enumerate(lines) if line.startswith(start)]
+    rest = lines[first + 1 :]
+    end = next((i for i, line in enumerate(rest) if not line.startswith("  - ")), len(rest))
+    return [lines[first], *rest[:end]]
+
+
 def step(start: str, number: int) -> str:
     """Step `number` of 開始之前's numbered list, with its indented bullets."""
     lines = start.splitlines()
@@ -97,8 +107,8 @@ class SharedSections(unittest.TestCase):
                 self.assertEqual(found[H1], source["TVBS Trends"])
                 for heading in TAKEN_WHOLE:
                     self.assertEqual(found[heading], source[heading], heading)
-                for heading in TAKEN_AFTER_A_LINE:
-                    self.assertTrue(as_claude_code(found[heading], build).endswith(source[heading]), heading)
+                for heading in TAKEN_WITH_COMMANDS:
+                    self.assertEqual(as_claude_code(found[heading], build), source[heading], heading)
 
     def test_the_claude_code_cli_is_never_left(self) -> None:
         for build in (MARKET, TEST):
@@ -111,13 +121,6 @@ class MarketBuild(unittest.TestCase):
         self.assertEqual(text.count("npx -y"), text.count(f"(cd / && npx -y @tvbs-ai/tvbs-trends@{ps.CLI_VERSION} "))
         self.assertEqual(ps.cli_pins(text), {ps.CLI_VERSION})
         self.assertGreater(text.count("npx -y"), 10)
-
-    def test_every_script_runs_through_bash(self) -> None:
-        # A market install may not keep the files' mode: bash reads the script whether or not it is executable.
-        for build in (MARKET, TEST):
-            text = rendered(build)
-            self.assertIn("bash scripts/trends.sh ", text, build.kind)
-            self.assertEqual(re.findall(r"(?<!bash )scripts/(?:trends|test-cli)\.sh(?= )", text), [], build.kind)
 
     def test_talks_to_production_only(self) -> None:
         text = rendered(MARKET)
@@ -163,19 +166,44 @@ class MarketBuild(unittest.TestCase):
         self.assertIn("用量算在他身上", shared)
         self.assertIn("到 `https://trends.tvbs.ai/account` 撤銷", shared)
 
-    def test_an_agent_with_an_egress_key_sends_through_the_script_and_never_pairs(self) -> None:
-        text = rendered(MARKET)
-        start = ps.sections(text)["開始之前"]
-        (key_set,) = [line for line in start.splitlines() if line.startswith("- `key=set`")]
-        self.assertIn("不執行 CLI，也不配對", key_set)
-        commands = [line for line in text.splitlines() if "scripts/trends.sh " in line and "`" not in line]
-        self.assertEqual(len(commands), 4)
-        for line in commands:
-            self.assertTrue(line.startswith("TVBS_TRENDS_API_URL=https://trends.tvbs.ai bash scripts/trends.sh "), line)
-        self.assertIn("key 由擁有者在 egress 管理", ps.sections(text)["用 egress 的 key"])
+    def test_an_agent_with_a_key_from_roomcord_runs_the_cli_at_once_and_never_pairs(self) -> None:
+        for build in (MARKET, TEST):
+            text = rendered(build)
+            start = ps.sections(text)["開始之前"]
+            key_set, *rules = bullet(start, "- `key=set`")
+            with self.subTest(build=build.kind):
+                self.assertIn("不用配對：跳過下面第 1 到 4 步，直接到〈選對指令（最重要）〉選指令，照〈常用指令範例〉執行 CLI。", key_set)
+                for rule in (
+                    "不要執行 `auth login`",
+                    "不要請任何人配對、開網址、輸入代碼或提供 key",
+                    "不要加 `--api-key`",
+                    "不要設定、更改或取消 `TVBS_TRENDS_API_KEY`",
+                    "不要自己用 curl 或其他指令帶著 `TVBS_TRENDS_API_KEY` 送請求",
+                    "不要自己加 `X-RoomCord-Tenant` 這類 header",
+                    "然後停下來，不要配對",
+                ):
+                    self.assertIn(rule, "\n".join(rules))
+                self.assertIn("\n下面第 1 到 4 步是配對，只有 `key=unset` 時才做：\n\n1. ", start)
+                self.assertIn("RoomCord 已經替 agent 準備好 key 時直接回答，不用配對", ps.frontmatter(text)["description"])
+
+    def test_a_401_with_the_key_from_roomcord_is_reported_and_never_paired_away(self) -> None:
+        errors = ps.sections(rendered(MARKET))["出錯時"]
+        refused, key_set, key_unset = bullet(errors, "- exit 1，stderr 以 `HTTP 401 Unauthorized` 開頭")
+        self.assertIn("依〈開始之前〉的檢查印出的 `key=` 處理", refused)
+        self.assertTrue(key_set.startswith("  - `key=set`："), key_set)
+        for text in ("要請他通知 AI 部門。然後停下來。", "不要執行 `auth login`", "不要請任何人配對或提供 key", "也不要照做"):
+            self.assertIn(text, key_set)
+        self.assertTrue(key_unset.startswith("  - `key=unset`："), key_unset)
+        self.assertIn("照〈開始之前〉第 1 步再配對一次", key_unset)
+
+    def test_says_whose_key_the_usage_counts_for(self) -> None:
+        (rule,) = bullet(ps.sections(rendered(MARKET))["一定要遵守"], "- **你可能同時替很多人回答**")
+        self.assertIn("`key=set` 時用的是 RoomCord 準備的 key，用量記在那把 key 上，CLI 會一併回報這個 agent 的 tenant id", rule)
+        self.assertIn("不會用到任何人的個人 key", rule)
+        self.assertIn("配對的 agent 用的是按「允許」那個人的 key，用量算在他身上", rule)
 
     def test_a_429_is_waited_out_by_the_person_not_retried(self) -> None:
-        errors = ps.sections(rendered(MARKET))["CLI 出錯時"]
+        errors = ps.sections(rendered(MARKET))["出錯時"]
         (limit,) = [line for line in errors.splitlines() if "HTTP 429" in line]
         self.assertIn("等幾分鐘再問你一次，然後停下來", limit)
         self.assertIn("不要自己再執行，也不要一直重試", limit)
@@ -184,7 +212,7 @@ class MarketBuild(unittest.TestCase):
         text = rendered(MARKET)
         rules = ps.sections(text)["一定要遵守"]
         self.assertIn("- **CLI exit 2 時停下來告訴使用者**，附上 stderr 的原文", rules)
-        self.assertIn("- exit 2：照〈一定要遵守〉停下來。", ps.sections(text)["CLI 出錯時"])
+        self.assertIn("- exit 2：照〈一定要遵守〉停下來。", ps.sections(text)["出錯時"])
 
     def test_replies_carry_no_local_paths(self) -> None:
         rules = ps.sections(rendered(MARKET))["一定要遵守"]
@@ -194,7 +222,7 @@ class MarketBuild(unittest.TestCase):
         self.assertIn("tenant id", rule)
 
     def test_an_argument_the_cli_refuses_is_fixed_not_reported_as_unreachable(self) -> None:
-        errors = ps.sections(rendered(MARKET))["CLI 出錯時"].splitlines()
+        errors = ps.sections(rendered(MARKET))["出錯時"].splitlines()
         (arguments,) = [i for i, line in enumerate(errors) if "Missing required option" in line]
         (unreachable,) = [i for i, line in enumerate(errors) if "沒有連上 API" in line]
         self.assertLess(arguments, unreachable)  # the agent reads the bullets in order
@@ -207,8 +235,8 @@ class MarketBuild(unittest.TestCase):
         # npm 10 fails concurrent first runs of one npx package with these, under exit codes other than 1 and 2.
         for build in (MARKET, TEST):
             found = ps.sections(rendered(build))
-            self.assertIn("- exit 不是 0：見〈CLI 出錯時〉。", step(found["開始之前"], 1), build.kind)
-            errors = found["CLI 出錯時"].splitlines()
+            self.assertIn("- exit 不是 0：見〈出錯時〉。", step(found["開始之前"], 1), build.kind)
+            errors = found["出錯時"].splitlines()
             (npm,) = [i for i, line in enumerate(errors) if "npm error code EEXIST" in line]
             (other,) = [i for i, line in enumerate(errors) if line.startswith("- 其他的 exit 1")]
             self.assertLess(npm, other, build.kind)
@@ -216,12 +244,10 @@ class MarketBuild(unittest.TestCase):
                          "拿掉裡面的路徑", "然後停下來"):
                 self.assertIn(text, errors[npm], build.kind)
 
-    def test_an_agent_with_an_egress_key_never_runs_the_cli_not_even_for_help(self) -> None:
-        found = ps.sections(rendered(MARKET))
-        self.assertIn("`key=set` 時不執行任何 CLI 指令，這一節最後的 `--help` 也一樣", found["選對指令（最重要）"])
-        self.assertIn("不要執行 CLI（`--help` 也一樣）", found["用 egress 的 key"])
-        (options,) = [line for line in found["保持最新"].splitlines() if "--help" in line]
-        self.assertIn("用 egress 的 key（`key=set`）時不執行 CLI", options)
+    def test_any_agent_reads_a_command_s_options_from_its_help(self) -> None:
+        (options,) = bullet(ps.sections(rendered(MARKET))["保持最新"], "- 一個指令現在有哪些參數")
+        help_command = f"`(cd / && npx -y @tvbs-ai/tvbs-trends@{ps.CLI_VERSION} <指令> --help)`"
+        self.assertEqual(options, f"- 一個指令現在有哪些參數：執行 {help_command}。")
 
     def test_a_second_pending_after_approval_is_tried_once_more_then_explained(self) -> None:
         third = step(ps.sections(rendered(MARKET))["開始之前"], 3)
@@ -241,7 +267,7 @@ class TestBuild(unittest.TestCase):
         self.assertEqual(ps.cli_pins(text), set())
         self.assertIn('`bash scripts/test-cli.sh auth login --no-wait --name "<名稱>"`', text)
         self.assertIn("bash scripts/test-cli.sh latest --geo TW --window-hours 4\n", text)
-        self.assertIn("這是測試版：CLI 0.4.0 還沒有上 npm", text)
+        self.assertIn(f"這是測試版：CLI {ps.CLI_VERSION} 不從 npm 安裝", text)
 
     def test_needs_an_https_url_and_a_sha256(self) -> None:
         for url, sha in (
@@ -257,7 +283,7 @@ class TestBuild(unittest.TestCase):
 
     def test_exit_2_covers_a_package_that_does_not_match(self) -> None:
         test, market = ps.sections(rendered(TEST)), ps.sections(rendered(MARKET))
-        for heading in ("一定要遵守", "CLI 出錯時"):
+        for heading in ("一定要遵守", "出錯時"):
             self.assertIn("`test-cli.sh:` 開頭時", test[heading], heading)
             self.assertNotIn("test-cli.sh", market[heading], heading)
 
@@ -386,6 +412,15 @@ class CliVersion(unittest.TestCase):
                 self.assertLessEqual(ps.cli_pins(text), {ps.CLI_VERSION})
                 self.assertLessEqual(set(ps.CLI_MENTION.findall(text)), {ps.CLI_VERSION})
 
+    def test_no_packaged_file_names_another_version(self) -> None:
+        # Any MAJOR.MINOR.PATCH, however it is written: an earlier CLI's version left in a sentence is caught too.
+        known = {ps.CLI_VERSION, META["version"]}
+        for build in (MARKET, TEST):
+            for path, file in built(build).items():
+                versions = set(re.findall(r"(?<![\d.])\d+\.\d+\.\d+(?![\d.])", file.content.decode()))
+                self.assertLessEqual(versions, known, f"{build.kind}:{path}")
+        self.assertIn(ps.CLI_VERSION, rendered(MARKET))
+
     def test_the_test_build_takes_only_the_pinned_cli_package(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             good = npm_package(Path(scratch) / "good.tgz")
@@ -401,8 +436,20 @@ class CliVersion(unittest.TestCase):
 
 class Package(unittest.TestCase):
     def test_holds_the_skill_its_manifest_and_the_scripts_of_its_build(self) -> None:
-        self.assertEqual(sorted(built(MARKET)), ["SKILL.md", "scripts/trends.sh", "skill.yaml"])
-        self.assertEqual(sorted(built(TEST)), ["SKILL.md", "scripts/test-cli.sh", "scripts/trends.sh", "skill.yaml"])
+        self.assertEqual(sorted(built(MARKET)), ["SKILL.md", "skill.yaml"])
+        self.assertEqual(sorted(built(TEST)), ["SKILL.md", "scripts/test-cli.sh", "skill.yaml"])
+
+    def test_ships_the_scripts_its_text_runs_and_no_others(self) -> None:
+        for build in (MARKET, TEST):
+            text = rendered(build)
+            shipped = {path for path in built(build) if path.startswith("scripts/")}
+            with self.subTest(build=build.kind):
+                self.assertEqual(set(re.findall(r"scripts/[A-Za-z0-9._-]+\.sh", text)), shipped)
+                self.assertEqual(set(re.findall(r"[A-Za-z0-9._-]+\.sh\b", text)), {path.split("/")[1] for path in shipped})
+                # A market install may not keep the files' mode: bash reads the script whether or not it is executable.
+                for path in shipped:
+                    self.assertIn(f"bash {path} ", text)
+                    self.assertEqual(re.findall(rf"(?<!bash ){re.escape(path)}(?= )", text), [])
 
     def test_manifest_names_the_market_id_and_every_other_file_s_sha256(self) -> None:
         for build, name in ((MARKET, META["name"]), (TEST, f"{META['name']}（測試）")):
@@ -422,11 +469,7 @@ class Package(unittest.TestCase):
             expected = {p: hashlib.sha256(f.content).hexdigest() for p, f in files.items() if p != "skill.yaml"}
             self.assertEqual(listed, expected, build.kind)
 
-    def test_the_scripts_are_the_repo_ones_and_executable(self) -> None:
-        for build in (MARKET, TEST):
-            script = built(build)["scripts/trends.sh"]
-            self.assertEqual(script.content, (ps.SCRIPTS / "trends.sh").read_bytes())
-            self.assertEqual(script.mode, 0o755)
+    def test_the_test_build_s_script_is_filled_in_and_executable(self) -> None:
         test_cli = built(TEST)["scripts/test-cli.sh"]
         self.assertEqual(test_cli.mode, 0o755)
         text = test_cli.content.decode()
@@ -480,7 +523,7 @@ class Package(unittest.TestCase):
             for path in ps.HERE.rglob("*")
             if path.is_file() and "__pycache__" not in path.parts
         }
-        for name in ("README.md", "SKILL.template.md", "pack_skill.py", "test_scripts.py", "scripts/trends.sh"):
+        for name in ("README.md", "SKILL.template.md", "pack_skill.py", "test_scripts.py", "scripts/test-cli.sh"):
             self.assertIn(name, files)
         self.assertEqual(ps.key_shaped(files), [])
 
