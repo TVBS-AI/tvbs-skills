@@ -108,7 +108,7 @@ RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。對設�
 
 - CLI 從 0.4.0 版起只信任 Node 內建的憑證機構，不理會 `NODE_EXTRA_CA_CERTS`，所以連不上 RoomCord 重新簽發憑證的主機。0.1.0 因此在 `key=set` 時不執行 CLI，改用 curl 的腳本 `scripts/trends.sh`。
 - 0.5.0 版多了一個例外：`HOME` 在 Hub 的 tenant 目錄（`/var/lib/autoworker-hub/tenants/<tenant id>/`）裡，這次要送的又是環境變數 `TVBS_TRENDS_API_KEY` 的值（沒有 `--api-key`，值不是 `ttk_` 開頭）時，CLI 照 Node 原本的設定信任憑證機構，所以接受 RoomCord 重新簽發的憑證。這是 0.2.0 能在 `key=set` 時執行 CLI 的原因。
-- 這時 CLI 另外加上 `X-RoomCord-Tenant`，值是從 `HOME` 讀出來的 tenant id。tenant id 由程式填，模型不經手，也沒有參數或其他變數可以改它。curl 的腳本不送這個 header，伺服器分不出是哪個 agent：這是 0.2.0 不再用腳本的原因。
+- `HOME` 在 Hub 的 tenant 目錄裡時，CLI 送往 TVBS 伺服器的每個請求都加上 `X-RoomCord-Tenant`，值是從 `HOME` 讀出來的 tenant id。用的是哪一把 key 都一樣，配對的 agent 也送。tenant id 由程式填，模型不經手，也沒有參數或其他變數可以改它。curl 的腳本不送這個 header，伺服器分不出是哪個 agent：這是 0.2.0 不再用腳本的原因。
 - 其他情況和 0.4.0 版一樣：`--api-key`、配對存下的個人 key、`ttk_` 開頭的環境變數，都只信任 Node 內建的憑證機構。`key=unset` 的 agent 配對後用的是個人 key，所以只在主機的憑證是它自己的時候連得上。
 - `auth login` 在上面那個例外裡不配對：它問伺服器這把 key 是誰的，印出 `already_connected`。那把 key 被拒絕（401）時，CLI 說 RoomCord 提供的憑證被拒絕了，要通知 AI 部門；配對解決不了，因為環境變數優先於配對存下的 key。
 
@@ -125,7 +125,8 @@ News Radar 在 RoomCord 量的（2026-12-02 起，在 News Radar 自己的主機
 - agent 的 `HOME` 是 `/var/lib/autoworker-hub/tenants/<tenant id>/home`。
 - 0.4.0 版的 CLI 在設了 key 的主機上連不上：`UNABLE_TO_VERIFY_LEAF_SIGNATURE`。
 - Hub 只換 agent 自己送出的替身值，不會自己加 header，而且只在 credential 設定的那一個 header 裡換。credential 設成 bearer 時：`Authorization: Bearer` 帶替身值是 200；同一個替身值放在 `X-API-Key` 是 401；不帶 header 是 401。
-- 0.1.0 裝在 12 個 agent 上。
+
+同一天查到 0.1.0 裝在 12 個 agent 上。
 
 ## 還沒量過的事
 

@@ -58,8 +58,8 @@ REGENERATE = "python3 roomcord/tvbs-trends/pack_skill.py"
 CLI_PACKAGE = "@tvbs-ai/tvbs-trends"
 # The CLI the RoomCord edition runs. 0.5.0 is the first that uses the key RoomCord supplies: inside a RoomCord agent
 # it sends TVBS_TRENDS_API_KEY through RoomCord's egress proxy, accepts the certificate the proxy re-signs, and
-# reports the agent's tenant id. Earlier versions trust only Node's bundled certificate authorities, so they cannot
-# connect once the proxy handles the host.
+# reports the agent's tenant id. 0.4.0, the version before it, trusts only Node's bundled certificate authorities, so
+# it cannot connect once the proxy handles the host.
 CLI_VERSION = "0.5.0"
 CLAUDE_CODE_CLI = f"npx -y {CLI_PACKAGE}@latest"
 CLI_PIN = re.compile(rf"{re.escape(CLI_PACKAGE)}@([0-9A-Za-z.-]+)")
