@@ -392,7 +392,7 @@ class MarketBuild(unittest.TestCase):
             "一個對話裡最多執行一次更新指令，成功或失敗都算",
             "「CLI 太舊，查不到」：skill 已經更新，請他開一個新的對話再問一次。",
             "不要在這個對話裡重試查詢",
-            "「有新版」或「CLI 太舊，但這次有資料」：問題已經回答了。skill 已經更新，下一個新的對話就會用新版；這個對話可以繼續回答，不用重試。",
+            "「有新版」、「CLI 太舊，但這次有資料」或〈開始之前〉第 5 步：問題已經回答了。skill 已經更新，下一個新的對話就會用新版；這個對話可以繼續回答，不用重試。",
             "CLI 沒有給這個指令",
             "告訴使用者這個 skill 要更新，由這個 agent 的擁有者從 skill market 更新，然後停下來",
             "不要自己改用 `@latest` 或其他版本的 CLI",
@@ -418,6 +418,9 @@ class MarketBuild(unittest.TestCase):
                 self.assertIn("配對途中 `auth login` 成功、stderr 卻有「有新版」或「太舊」的版本提醒時，先不要更新", fifth)
                 self.assertIn("回答原本的問題之後，再照〈失敗時怎麼做〉的「更新 skill」那一條做", fifth)
                 self.assertIn("〈開始之前〉第 5 步", rule(build, "- **更新 skill**").splitlines()[0])
+                self.assertIn("stderr 有版本提醒時，照第 5 步最後一句做", step(ps.sections(rendered(build))["開始之前"], 2))
+        # What to say after an update that step 5 asked for: the question is already answered.
+        self.assertIn("或〈開始之前〉第 5 步：問題已經回答了。", rule(MARKET, "- **更新 skill**"))
 
     def test_login_finding_a_credential_after_approval_goes_on_to_the_question(self) -> None:
         fourth = step(ps.sections(rendered(MARKET))["開始之前"], 4)
