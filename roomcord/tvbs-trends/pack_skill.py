@@ -57,10 +57,11 @@ CLAUDE_CODE_SKILL = REPO / "plugins/tvbs-trends/skills/trends-query"
 REGENERATE = "python3 roomcord/tvbs-trends/pack_skill.py"
 
 CLI_PACKAGE = "@tvbs-ai/tvbs-trends"
-# The CLI the RoomCord edition runs. 0.6.0 tries the agent's RoomCord identity before any key, trusts the certificate
-# authorities its environment trusts (so RoomCord's egress proxy works for every key, personal ones too), and tells an
-# out-of-date agent the exact skill update to run. The skill's 〈失敗時怎麼做〉 keys on that version's messages.
-CLI_VERSION = "0.6.0"
+# The CLI the RoomCord edition runs. It tries the agent's RoomCord identity before any key, and sends the key when the
+# server or the Hub's egress proxy refuses the identity; it trusts the certificate authorities its environment trusts
+# (so RoomCord's egress proxy works for every key, personal ones too), and tells an out-of-date agent the exact skill
+# update to run. The skill's 〈失敗時怎麼做〉 keys on that version's messages.
+CLI_VERSION = "0.6.1"
 CLAUDE_CODE_CLI = f"npx -y {CLI_PACKAGE}@latest"
 CLI_PIN = re.compile(rf"{re.escape(CLI_PACKAGE)}@([0-9A-Za-z.-]+)")
 CLI_MENTION = re.compile(r"\bCLI (\d+\.\d+\.\d+)")

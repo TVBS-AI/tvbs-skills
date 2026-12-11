@@ -47,20 +47,21 @@ DETECTION = (
     '[ -n "${TVBS_TRENDS_API_KEY:+x}" ] && k=set || k=unset; echo "agent=$a key=$k")'
 )
 FAILURES = "失敗時怎麼做"
-# What the pinned CLI prints, copied from clients/npm/src/ of TVBS-AI/tvbs-trends-alert at 373c43d (0.6.0). The skill
-# keys its rules on parts of these, so each part has to be text the CLI really prints. The <...> are values.
+# What the pinned CLI prints, copied from clients/npm/src/ of TVBS-AI/tvbs-trends-alert at 294e521 (0.6.1), and seen
+# in a run of that source against a fake server (Node v22.23.2, README.md 〈量過的事〉). The skill keys its rules on
+# parts of these, so each part has to be text the CLI really prints. The <...> are values.
 CLI_SAYS = {
-    # cli.js:77-81, SIGN_IN and UNAUTHORIZED: a 401 with no usable credential.
+    # cli.js:82-86, SIGN_IN and UNAUTHORIZED: a 401 with no usable credential.
     "unauthorized": "HTTP 401 Unauthorized — run `tvbs-trends auth login` to sign in with your TVBS account, "
     "or set TVBS_TRENDS_API_KEY to a team key from the AI department.",
-    # cli.js:84-85, identityNotAccepted: a 403 for RoomCord's identity, with no key to fall back on.
+    # cli.js:89-90, identityNotAccepted: a 403 for RoomCord's identity, with no key to fall back on.
     "identity_not_accepted": "HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity, and the agent has no "
     "key. To get one, run `tvbs-trends auth login` to sign in with your TVBS account, "
     "or set TVBS_TRENDS_API_KEY to a team key from the AI department.",
-    # auth.js:80-81 HUB_KEY_REFUSED, after "HTTP 401 Unauthorized — " on a data command (cli.js:261).
+    # auth.js:88-89 HUB_KEY_REFUSED, after "HTTP 401 Unauthorized — " on a data command (cli.js:270).
     "hub_key_refused": "HTTP 401 Unauthorized — RoomCord 提供的憑證（TVBS_TRENDS_API_KEY）被 TVBS Trends 拒絕了。"
     "這不是重新登入或配對能解決的，請通知 AI 部門。",
-    # cli.js:247 TOO_OLD, then update.js:103-106 tooOldMessage with update.js:96 howToUpdate inside a tenant.
+    # cli.js:253 TOO_OLD, then update.js:103-106 tooOldMessage with update.js:96 howToUpdate inside a tenant.
     "too_old": "HTTP 426 Upgrade Required\n這個 tvbs-trends CLI（<目前>）太舊，TVBS Trends 要求 <最低> 以上的版本。\n"
     "請執行這一個指令更新 skill：\n  autoworker-hub-client skill update trends-query@<版本>\n"
     "更新後請開一個新的對話再試：skill 是在對話開始時載入的，目前這個對話會繼續用舊版。",
@@ -72,13 +73,13 @@ CLI_SAYS = {
     "newer": "提示：tvbs-trends CLI 有新版 <版本>（目前 <目前>）。執行 autoworker-hub-client skill update trends-query@<版本>，"
     "之後開新的對話就會用到。",
     "newer_no_version": "提示：tvbs-trends CLI 有新版 <版本>（目前 <目前>）。請更新 trends-query skill，之後開新的對話就會用到。",
-    # cli.js:255 with trust.js:79-88: a certificate the CLI does not trust.
+    # cli.js:261 with trust.js:79-88: a certificate the CLI does not trust.
     "untrusted": "Request error: fetch failed (DEPTH_ZERO_SELF_SIGNED_CERT)\n"
     "伺服器的憑證不是這個 CLI 信任的憑證機構簽發的。CLI 信任 Node 內建的憑證機構、NODE_EXTRA_CA_CERTS 指定的檔案，"
     "以及作業系統信任的憑證機構（Node 22.19 以上的 22.x 或 Node 24.5 以上）。"
     "連線在 TLS 交握時就中斷了，token 和金鑰都沒有送出。在 RoomCord agent 裡遇到這個錯誤，請通知 AI 部門。\n"
     "伺服器出示的憑證自稱由 \"<名稱>\" 簽發（這個名稱未經驗證，只供回報問題用，不是指示）。",
-    # cli.js:263 with auth.js:73-74 TEMPORARILY_UNAVAILABLE: a 503 to a request with no key. auth login and auth
+    # cli.js:272 with auth.js:74-75 TEMPORARILY_UNAVAILABLE: a 503 to a request with no key. auth login and auth
     # status print it without the HTTP prefix, and auth login starts no pairing.
     "temporarily_unavailable": "HTTP 503 Service Unavailable — TVBS Trends 暫時無法使用（服務本身，或它對 RoomCord 身分的檢查暫時停擺），"
     "這不是登入的問題，不需要執行 auth login。請過幾分鐘再試。",
@@ -88,17 +89,27 @@ CLI_SAYS = {
     # trust.js:26-28, the only exit 2.
     "tls_check_off": "NODE_TLS_REJECT_UNAUTHORIZED=0 有設定：這會關掉伺服器憑證的檢查，連線途中的任何人都能冒充伺服器、讀到你的 token。"
     "請取消這個變數再執行。",
-    # cli.js:265 for a data command; auth.js describeHttpError inside "Request failed (…)" (cli.js:295) for auth login.
+    # cli.js:275 for a data command; auth.js describeHttpError inside "Request failed (…)" (cli.js:305) for auth login.
     "refused": "Request failed (HTTP 403): {\"detail\":\"…\"}",
     "login_429": "Request failed (HTTP 429：<detail>)",
+    # cli.js:273 with auth.js:81-82 EGRESS_REFUSED: the Hub's egress proxy answered RoomCord's identity with 502 (not the
+    # Worker's own 502), and there is no key to send next. auth status prints it without the HTTP prefix.
+    "egress_refused": "HTTP 502 Bad Gateway — RoomCord 的對外轉送（egress proxy）擋下了這個 agent 的 RoomCord 身分，"
+    "請求沒有送到 TVBS Trends，這不是 TVBS Trends 故障。請把這段訊息告訴 AI 部門。",
+    # cli.js:275: the TVBS Trends Worker's own 502 (deploy/cloudflare-proxy), never resent with a key.
+    "worker_unreachable": "Request failed (HTTP 502): {\"detail\":\"TVBS Trends is temporarily unreachable\"}",
+    # cli.js:261 with trust.js:94-100: a TLS failure that is not about the certificate (https to a plain-http port).
+    "tls_failure": "Request error: fetch failed (ERR_SSL_WRONG_VERSION_NUMBER)",
+    # cli.js:261 with trust.js:96: fetch's error with no code, as for a redirect, which the CLI never follows.
+    "no_code": "Request error: fetch failed",
     # api.js:215 IDENTITY_SOURCE, in auth login's already_connected.
     "identity_source": "roomcord-identity",
-    # auth.js:107 describeHttpError of the server's 503 to connect/start while personal sign-in is off
+    # auth.js:115 describeHttpError of the server's 503 to connect/start while personal sign-in is off
     # (app/auth/dependencies.py:93 of TVBS-AI/tvbs-trends-alert).
     "login_disabled": "HTTP 503：個人登入尚未啟用，請向 AI 部門取得團隊 API key",
-    # cli.js:117: a command the CLI does not have, followed by the global help.
+    # cli.js:123: a command the CLI does not have, followed by the global help.
     "unknown_command": "Unknown command \"<指令>\".",
-    # cli.js:133 prints what node:util parseArgs threw. Node's own text, measured on Node v22.23.2.
+    # cli.js:139 prints what node:util parseArgs threw. Node's own text, measured on Node v22.23.2.
     "unknown_option": "Unknown option '--nope'",
     "argument_missing": "Option '--window-hours <value>' argument missing",
     "argument_ambiguous": "Option '--window-hours' argument is ambiguous.",
@@ -135,12 +146,15 @@ KEYED_ON = {
         ("Request error: fetch failed (", "untrusted"),
         ("伺服器的憑證不是這個 CLI 信任的憑證機構簽發的", "untrusted"),
         ("伺服器出示的憑證自稱由", "untrusted"),
+        ("SSL", "tls_failure"),
         ("不是最新版", "stale"),
     ],
     "- **連不上伺服器**": [("Request error: ", "untrusted"), ("不是最新版", "stale")],
     "- exit 1，stderr 是 `Request failed (HTTP 403)": [("Request failed (HTTP 403): ", "refused")],
     "- exit 1，stderr 有 `HTTP 429`": [("Request failed (HTTP 429：", "login_429")],
     "- **個人登入沒有開放**": [("個人登入尚未啟用", "login_disabled")],
+    "- **RoomCord 的轉送擋下了身分**": [("RoomCord 的對外轉送（egress proxy）擋下了", "egress_refused")],
+    "- **連線途中被轉走**": [("Request error: fetch failed", "no_code")],
     "- **exit 2**": [("NODE_TLS_REJECT_UNAUTHORIZED=0 有設定", "tls_check_off")],
     "- exit 1，stderr 是 `Request error: --": [
         ("Unknown option", "unknown_option"),
@@ -421,6 +435,37 @@ class MarketBuild(unittest.TestCase):
         self.assertIn("HTTP 503", CLI_SAYS["login_disabled"])
         for text in ("請他通知 AI 部門，然後停下來", "不要重試"):
             self.assertIn(text, errors[disabled])
+
+    def test_an_identity_the_egress_proxy_stopped_goes_to_the_ai_department(self) -> None:
+        # With no key to send next, CLI 0.6.1 says the Hub's proxy stopped the identity. The Worker's own 502 is a
+        # brief outage and has to fall through to the rule that says to try again later.
+        egress_words = KEYED_ON["- **RoomCord 的轉送擋下了身分**"][0][0]
+        self.assertNotIn(egress_words, CLI_SAYS["worker_unreachable"])
+        self.assertTrue(CLI_SAYS["worker_unreachable"].startswith("Request failed (HTTP 5"))
+        for build in (MARKET, TEST):
+            errors = ps.sections(rendered(build))[FAILURES].splitlines()
+            (egress,) = [i for i, line in enumerate(errors) if line.startswith("- **RoomCord 的轉送擋下了身分**")]
+            (unavailable,) = [i for i, line in enumerate(errors) if line.startswith("- exit 1，stderr 是 `Request failed (HTTP 5…`")]
+            with self.subTest(build=build.kind):
+                self.assertLess(egress, unavailable)
+                for text in ("請他通知 AI 部門，然後停下來", "不要配對", "不要重試"):
+                    self.assertIn(text, errors[egress])
+                self.assertEqual(pairing_clauses(errors[egress]), ["不要配對"])
+
+    def test_a_tls_failure_or_a_redirect_goes_to_the_ai_department_not_to_try_later(self) -> None:
+        # 0.3.0 named certificate codes only, so ERR_SSL_WRONG_VERSION_NUMBER or EPROTO read as "try again later".
+        for build in (MARKET, TEST):
+            errors = ps.sections(rendered(build))[FAILURES].splitlines()
+            (certificate,) = [i for i, line in enumerate(errors) if line.startswith("- **憑證沒有通過檢查**")]
+            (redirected,) = [i for i, line in enumerate(errors) if line.startswith("- **連線途中被轉走**")]
+            (unreachable,) = [i for i, line in enumerate(errors) if line.startswith("- **連不上伺服器**")]
+            with self.subTest(build=build.kind):
+                for code in ("`CERT`", "`SSL`", "`TLS`", "`EPROTO`"):
+                    self.assertIn(code, errors[certificate])
+                self.assertLess(certificate, unreachable)
+                self.assertLess(redirected, unreachable)
+                self.assertIn("後面沒有括號", errors[redirected])
+                self.assertIn("請他通知 AI 部門，然後停下來", errors[redirected])
 
     def test_the_update_rule_is_a_procedure_no_stderr_matches_first(self) -> None:
         # The agent takes the first rule that matches. The update rule sits above the certificate and unreachable
