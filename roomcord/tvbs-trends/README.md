@@ -81,12 +81,12 @@ python3 roomcord/tvbs-trends/pack_skill.py --pack <資料夾>
 - **Assistant 照它自己的上架流程做**：先放成草稿、跑檢查，給擁有者看，等擁有者在下一則訊息明確核准才發布。第一次是建立新的 skill，之後是發布新版本。
 - **上架前的 key 檢查**：Assistant 上架前會找 key。一行裡只要有 `名稱=值` 或 `名稱: 值`（變數、YAML 的鍵、說明文字和註解都算），名稱含 secret、token、password、passwd 或 api key（`apikey`、`api_key`、`api-key`），值又像一把 key，它就擋下，要擁有者核准才能繼續。第一次上架時，當時套件裡的腳本有一個放正規表示式的 `TOKEN_SHAPE`，就因此被擋，後來改了名稱。放樣式或範例值的名稱，不要用這些字。`pack_skill.py` 打包時會用一個近似的規則先擋一次（`MARKET_KEY_CHECK`）；market 沒有公開它自己的規則，所以打包通過不代表 market 一定通過。CLI 輸出的 JSON 不要原樣寫進 skill：`token_path` 接著冒號與值，就符合這個規則。
 - **版本發布後不能改**：每次上架都要升 `skill.json` 的版本。
-- **已安裝的 agent 怎麼更新**：0.2.0 以前的 agent 不會自己更新，發新版後要請每個裝了的 agent 更新。0.3.0 起，伺服器要求更新的 CLI（HTTP 426，或回應的 `X-Client-Min`），或有更新的 CLI（`X-Client-Latest`）時，CLI 印出 `autoworker-hub-client skill update trends-query@<版本>`（只信 TVBS 的伺服器，426 要求的最低版本又比執行中的 CLI 新時才印），skill 讓 agent 照〈失敗時怎麼做〉的「更新 skill」執行這一個指令：發佈者已經核准，agent 自己的規則要求先問擁有者時才先問。所以伺服器開始要求新版之前，那一版 skill 要已經在 market 上。
+- **已安裝的 agent 怎麼更新**：0.2.0 以前的 agent 不會自己更新，發新版後要請每個裝了的 agent 更新。0.3.0 起，伺服器要求更新的 CLI（HTTP 426，或回應的 `X-Client-Min`），或有更新的 CLI（`X-Client-Latest`）時，CLI 印出 `autoworker-hub-client skill update trends-query@<版本>`（只信 TVBS 的伺服器，426 要求的最低版本又比執行中的 CLI 新時才印），skill 讓 agent 照〈失敗時怎麼做〉的「更新 skill」執行這一個指令：發佈者已經核准，agent 自己的規則要求先問擁有者時才先問。所以伺服器開始要求新版之前，那一版 skill 要已經在 market 上。0.3.1 起 skill 寫明自己的版本（`pack_skill.py` 從 `skill.json` 帶入 `{{skill_version}}`），只執行比自己新的版本，一個對話最多執行一次更新指令：0.3.0 同版或降版也照做，可能在對話之間一再更新，或降回沒有自我更新規則的 0.1.0、0.2.0。CLI 不知道 agent 裝的是哪一版 skill，所以每發一版 CLI，它的 `tvbsTrends.skill` 都要指向一版新的 skill；指向同一版時，裝了那一版的 agent 會當作 CLI 沒給指令，請使用者找擁有者更新。
 - **先私下測，再上架**：測試版裝成 Assistant 的私有 skill，在新的對話以同事的一句話發問，走完配對；再開一個新的對話，確認沿用同一把 key。有 RoomCord 的 key 那條路要在一個 room agent 和一個個人的 Assistant 上各走一次：兩種 agent 的環境不一定一樣（見〈還沒量過的事〉）。agent 的回覆不能當證據，要看伺服器的紀錄：配對的名稱、來源網路，以及之後的請求用的是哪一個身分或哪一把 key。
 
 ## CLI 用哪一種憑證
 
-skill 不看環境變數，也不選路：每次都直接執行查詢的指令。CLI 0.6.0 在 RoomCord 的 agent 裡（`HOME` 在 `/var/lib/autoworker-hub/tenants/<tenant id>/` 下）這樣做：
+skill 不選路：每次都直接執行查詢的指令。只有要配對時，第 1 步才看 `TVBS_TRENDS_API_KEY` 有沒有設定（只印 `key=set` 或 `key=unset`）。CLI 0.6.0 在 RoomCord 的 agent 裡（`HOME` 在 `/var/lib/autoworker-hub/tenants/<tenant id>/` 下）這樣做：
 
 1. 先送 RoomCord 的身分：header `X-Autoworker-Identity` 帶一個固定的替身值，RoomCord 的 egress proxy 把它換成簽過名的身分。伺服器接受（2xx）就是結果，不送 key。
 2. 身分得到 401、403 或 503，而且有 key 時，改送 key 再試一次：環境變數 `TVBS_TRENDS_API_KEY`，沒有的話用配對存下的 key，放在 `Authorization: Bearer`。
@@ -102,7 +102,7 @@ skill 不看環境變數，也不選路：每次都直接執行查詢的指令�
 key 被拒絕時：
 
 - 值不是 `ttk_` 開頭、`HOME` 又是 Hub 的 tenant 時，CLI 當它是 RoomCord 提供的 key，印「RoomCord 提供的憑證（TVBS_TRENDS_API_KEY）被 TVBS Trends 拒絕了。這不是重新登入或配對能解決的，請通知 AI 部門。」skill 照這一句請使用者通知 AI 部門，不配對。
-- 值是 `ttk_` 開頭，或 CLI 不認得 `HOME`：CLI 印的是要你執行 `auth login` 的那一句。skill 照著配對，但 `auth login` 會先印「注意：TVBS_TRENDS_API_KEY 有設定，之後的呼叫會優先用它，而不是登入後的 token。」skill 在第 2 步看到這一句就不把代碼給任何人，請設這把 key 的人檢查或拿掉它：配對存下的 key 用不到，因為環境變數優先。
+- 值是 `ttk_` 開頭，或 CLI 不認得 `HOME`：CLI 印的是要你執行 `auth login` 的那一句。skill 的配對第 1 步看到 `key=set` 就停下來，照「RoomCord 或擁有者給的 key 被拒絕」那一條請使用者通知 AI 部門或擁有者：配對存下的 key 用不到，因為環境變數優先。0.3.0 要等第 2 步 `auth login` 印出「注意：TVBS_TRENDS_API_KEY 有設定…」才停，那時 CLI 已經呼叫了 `POST /api/auth/connect/start`，用掉一次所有 RoomCord agent 共用的配對額度。
 - skill 也擋重複配對：剛配對好，再執行還是要你 `auth login`，就停下來請使用者通知 AI 部門。
 
 用量算在誰身上：
@@ -158,5 +158,5 @@ RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。從 2026
 - **身分**：伺服器還不接受，skill 裡「`source` 是 `roomcord-identity`」那一條還沒有真的走過。
 - **CLI 印出指令的「有新版」與「不是最新版」**：要 npm 上有更新的版本、它的 `package.json` 又寫了 skill 的版本才會出現，本機量不到。這兩句的文字是從 CLI 的程式（`src/update.js`）讀出來的。
 - **`autoworker-hub-client skill update trends-query@<版本>`** 還沒有 agent 照 skill 執行過：這個指令在 agent 裡能不能執行、執行時會不會要擁有者確認，都要在 Hub 上量。
-- **`HOME` 不是 Hub 的樣子時**（例如 Hub 搬了目錄），CLI 不送身分，RoomCord 的 key 被拒絕時印的是要你 `auth login` 的那一句，更新的說明叫你改用 npm 上最新版的 CLI。skill 照第 2 步的「`TVBS_TRENDS_API_KEY` 有設定」停下來，更新時告訴使用者 skill 要更新。這是推論。
+- **`HOME` 不是 Hub 的樣子時**（例如 Hub 搬了目錄），CLI 不送身分，RoomCord 的 key 被拒絕時印的是要你 `auth login` 的那一句，更新的說明叫你改用 npm 上最新版的 CLI。skill 在配對第 1 步看到 `key=set` 就停下來，更新時告訴使用者 skill 要更新。這是推論。
 - 所有 RoomCord 的 agent 共用一個對外 IP，所以全公司在 RoomCord 的配對共用伺服器每個網路的上限：一分鐘內開始 5 次，同時 10 個還沒完成。skill 遇到 429 會請人等幾分鐘，不會自己重試。
