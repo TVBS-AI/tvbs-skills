@@ -22,7 +22,8 @@ SKILL.template.md is SKILL.md with directives, each alone on its line, and place
     <!-- include: <heading>; skip: <a> | <b> -->   the same, without the bullets whose text starts with <a> or <b>
     <!-- build: market --> ... <!-- build: end -->  lines kept only in that build (market or test); a block of
                                                    the other build may follow at once, before the end
-    {{id}} {{base}} {{cli_version}}                the build's market id, server and CLI version
+    {{id}} {{skill_version}}                       the build's market id, and the skill's version from skill.json
+    {{base}} {{cli_version}}                       the build's server, and the CLI version
     {{cli <args>}}                                 the build's whole command line that runs the CLI with <args>
 
 A section's text runs from its heading to the next heading of any level, so a section never brings its subsections.
@@ -56,10 +57,11 @@ CLAUDE_CODE_SKILL = REPO / "plugins/tvbs-trends/skills/trends-query"
 REGENERATE = "python3 roomcord/tvbs-trends/pack_skill.py"
 
 CLI_PACKAGE = "@tvbs-ai/tvbs-trends"
-# The CLI the RoomCord edition runs. 0.6.0 tries the agent's RoomCord identity before any key, trusts the certificate
-# authorities its environment trusts (so RoomCord's egress proxy works for every key, personal ones too), and tells an
-# out-of-date agent the exact skill update to run. The skill's 〈失敗時怎麼做〉 keys on that version's messages.
-CLI_VERSION = "0.6.0"
+# The CLI the RoomCord edition runs. It tries the agent's RoomCord identity before any key, and sends the key when the
+# server or the Hub's egress proxy refuses the identity; it trusts the certificate authorities its environment trusts
+# (so RoomCord's egress proxy works for every key, personal ones too), and tells an out-of-date agent the exact skill
+# update to run. The skill's 〈失敗時怎麼做〉 keys on that version's messages.
+CLI_VERSION = "0.6.1"
 CLAUDE_CODE_CLI = f"npx -y {CLI_PACKAGE}@latest"
 CLI_PIN = re.compile(rf"{re.escape(CLI_PACKAGE)}@([0-9A-Za-z.-]+)")
 CLI_MENTION = re.compile(r"\bCLI (\d+\.\d+\.\d+)")
@@ -81,7 +83,7 @@ HEADING = re.compile(r"^(#{1,6}) (.+?)\s*$")
 FENCE = re.compile(r"^\s*```")
 DIRECTIVE = re.compile(r"^<!-- include: (?P<heading>[^;]+?)(?:; skip: (?P<skip>.+?))? -->$")
 BUILD_BLOCK = re.compile(r"^<!-- build: (?P<kind>market|test|end) -->$")
-PLACEHOLDER = re.compile(r"\{\{(?P<name>id|base|cli_version|cli (?P<args>[^}]+))\}\}")
+PLACEHOLDER = re.compile(r"\{\{(?P<name>id|skill_version|base|cli_version|cli (?P<args>[^}]+))\}\}")
 REFERENCE = re.compile(r"〈([^〉]+)〉")
 FRONTMATTER = re.compile(r"\A---\n(?P<body>.*?)\n---\n", re.S)
 CODE_LINE = re.compile(rf"^(?P<indent>\s*){re.escape(CLAUDE_CODE_CLI)} (?P<args>.*?)(?P<more> \\)?$")
@@ -95,10 +97,12 @@ SCRIPT_MODE = 0o755
 
 
 class Build(NamedTuple):
-    """One package: `kind` is market or test. The test build also has the CLI package it downloads."""
+    """One package: `kind` is market or test, `version` is the skill's. The test build also has the CLI package it
+    downloads."""
 
     kind: str
     id: str
+    version: str
     name: str
     base: str
     cli_url: str = ""
@@ -111,7 +115,7 @@ class PackageFile(NamedTuple):
 
 
 def market_build(meta: Mapping[str, str]) -> Build:
-    return Build("market", meta["id"], meta["name"], PRODUCTION)
+    return Build("market", meta["id"], meta["version"], meta["name"], PRODUCTION)
 
 
 def testing_build(meta: Mapping[str, str], cli_url: str, cli_sha256: str) -> Build:
@@ -119,7 +123,8 @@ def testing_build(meta: Mapping[str, str], cli_url: str, cli_sha256: str) -> Bui
         raise ValueError(f"--cli-url is an https:// address of letters, digits and . _ ~ % + - only: {cli_url}")
     if not re.fullmatch(r"[0-9a-f]{64}", cli_sha256):
         raise ValueError("the CLI package's SHA-256 is 64 lowercase hex digits")
-    return Build("test", f"{meta['id']}-test", f"{meta['name']}（測試）", TESTING, cli_url, cli_sha256)
+    name = f"{meta['name']}（測試）"
+    return Build("test", f"{meta['id']}-test", meta["version"], name, TESTING, cli_url, cli_sha256)
 
 
 def cli_command(build: Build, args: str) -> str:
@@ -217,6 +222,8 @@ def _placeholders(line: str, build: Build) -> str:
         name = match.group("name")
         if name == "id":
             return build.id
+        if name == "skill_version":
+            return build.version
         if name == "base":
             return build.base
         if name == "cli_version":
