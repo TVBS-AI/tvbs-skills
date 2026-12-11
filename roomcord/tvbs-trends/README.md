@@ -32,7 +32,7 @@ Claude Code 版（`plugins/tvbs-trends/skills/trends-query/`）是 API 說明的
 | 套件裡的檔案 | `SKILL.md`、`skill.yaml` | 再加上 `scripts/test-cli.sh` |
 | 裝在哪裡 | skill market | 擁有者 Assistant 的私有 skill |
 
-- **market 版要等固定的那一版 CLI 上了 npm 才能上架。** 0.3.1 執行的是 `@tvbs-ai/tvbs-trends@0.6.1`；npm 上還沒有這一版時，每個請求都會因為 npx 裝不到而失敗。寫這份說明時（2026-12-12）npm 上最新的是 0.6.0，0.6.1 還沒發布，只有 `npm pack` 打出的套件，SHA-256 是 `18c90d7caf3d43b978b4341d3d8a4ff6c842c819c266f9269e18e678f5186a3d`（`TVBS-AI/tvbs-trends-alert` 的 `feat/cli-061` `294e521`，`src/` 和那個 commit 一樣）。CLI 審查後若再改，要重新打包並換掉這個 SHA-256。發布時要發布這個檔案本身，不要重新打包。
+- **market 版要等固定的那一版 CLI 上了 npm 才能上架。** 0.3.1 執行的是 `@tvbs-ai/tvbs-trends@0.6.1`；npm 上還沒有這一版時，每個請求都會因為 npx 裝不到而失敗。寫這份說明時（2026-12-12）npm 上最新的是 0.6.0，0.6.1 還沒發布，只有 `npm pack` 打出的套件，SHA-256 是 `3a56be340364ccb839eedf7f0b83771f26e9684bcaf8048422ce50e5d24929f2`（`TVBS-AI/tvbs-trends-alert` 的 `feat/cli-061` `05b3081`，CLI 審查後的版本，`src/` 與 `package.json` 和那個 commit 一樣）。CLI 再改時，要重新打包並換掉這個 SHA-256。發布時要發布這個檔案本身，不要重新打包。
 - **CLI 的 `package.json` 寫著帶它的 skill 版本**（`tvbsTrends.skill`，0.6.0 寫的是 `trends-query` 0.3.0，0.6.1 寫的是 0.3.1）。CLI 叫 agent 更新時，就從這裡讀要更新到哪一版。兩邊要一起改：發新版 CLI 時，先決定哪一版 skill 帶它。
 - **測試版**用來在 CLI 的新版本上 npm 之前，先在 RoomCord 走一次。它不會測到 npx 從 npm 安裝的那一段；那一段 News Radar 已經在 RoomCord 跑過。
 - **測試版不會執行 CLI 印出的更新指令**：CLI 一律叫 agent 更新 `trends-query`，但測試版的 id 是 `trends-query-test`。測試版遇到這種訊息只告訴使用者。
@@ -89,8 +89,8 @@ python3 roomcord/tvbs-trends/pack_skill.py --pack <資料夾>
 skill 不選路：每次都直接執行查詢的指令。只有要配對時，第 1 步才看 `TVBS_TRENDS_API_KEY` 有沒有設定（只印 `key=set` 或 `key=unset`）。CLI 0.6.1 在 RoomCord 的 agent 裡（`HOME` 在 `/var/lib/autoworker-hub/tenants/<tenant id>/` 下）這樣做：
 
 1. 先送 RoomCord 的身分：header `X-Autoworker-Identity` 帶一個固定的替身值，RoomCord 的 egress proxy 把它換成簽過名的身分。伺服器接受（2xx）就是結果，不送 key。
-2. 身分得到 401、403 或 503，或 Hub 的 egress proxy 回 502（例如 tenant 有 managed key，Hub 的身分卻沒有綁這個主機，proxy 回「managed egress credential unavailable」），而且有 key 時，改送 key 再試一次：環境變數 `TVBS_TRENDS_API_KEY`，沒有的話用配對存下的 key，放在 `Authorization: Bearer`。
-3. 其他的失敗（例如連不上、憑證沒有通過、429、500，以及 TVBS Trends 的 Worker 自己回的 502 `{"detail":"TVBS Trends is temporarily unreachable"}`：那時 live 指令可能已經在 origin 跑過，重送會再爬一次 Google）就是結果，不改送 key。沒有 key 時，身分被拒絕就是結果：401 印 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` …``，403 印 `HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity …`。skill 看到 ``run `tvbs-trends auth login` `` 就配對。503 是服務或身分驗證暫時無法使用，CLI 不叫你配對，skill 也不配對。proxy 的 502 印「RoomCord 的對外轉送（egress proxy）擋下了這個 agent 的 RoomCord 身分…請把這段訊息告訴 AI 部門。」，skill 請使用者通知 AI 部門，不配對。
+2. 身分得到 401、403 或 503，或一個像 Hub 的 egress proxy 自己回的 502（沒有 `cf-ray` header，body 是非空的純文字，不是 JSON，也不以 `<` 開頭；2026-12-11 tenant 有 managed key、Hub 的身分卻沒有綁這個主機時，proxy 回的是「managed egress credential unavailable」），而且有 key 時，改送 key 再試一次：環境變數 `TVBS_TRENDS_API_KEY`，沒有的話用配對存下的 key，放在 `Authorization: Bearer`。
+3. 其他的失敗（例如連不上、憑證沒有通過、429、500，以及其他的 502：TVBS Trends 的 Worker 回的 JSON、Google 前端的 HTML、空的 body、帶 `cf-ray` 的，那時 live 指令可能已經在 origin 跑過，重送會再爬一次 Google）就是結果，不改送 key。沒有 key 時，身分被拒絕就是結果：401 印 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` …``，403 印 `HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity …`。skill 看到 ``run `tvbs-trends auth login` `` 就配對。503 是服務或身分驗證暫時無法使用，CLI 不叫你配對，skill 也不配對。proxy 的 502 而且 body 正好是「managed egress credential unavailable」時，印 ``HTTP 502 Bad Gateway — RoomCord 的對外轉送擋下了這個 agent 的 RoomCord 身分…run `tvbs-trends auth login` 用 TVBS 帳號配對。``，skill 照「沒有可以用的憑證」配對：配對存下的 token 是一把 key，proxy 讓它過。措辭不同的 502 印 `Request failed (HTTP 502): …`，skill 當作暫時的錯誤。
 
 伺服器在 production 還不接受身分（CLI 的 README，2026-12-12）：現在每個 agent 都是第 1 步被拒絕，靠第 2 步的 key 或配對。伺服器開始接受之後，skill 和 CLI 都不用改。
 
@@ -102,7 +102,7 @@ skill 不選路：每次都直接執行查詢的指令。只有要配對時，�
 key 被拒絕時：
 
 - 值不是 `ttk_` 開頭、`HOME` 又是 Hub 的 tenant 時，CLI 當它是 RoomCord 提供的 key，印「RoomCord 提供的憑證（TVBS_TRENDS_API_KEY）被 TVBS Trends 拒絕了。這不是重新登入或配對能解決的，請通知 AI 部門。」skill 照這一句請使用者通知 AI 部門，不配對。
-- 值是 `ttk_` 開頭，或 CLI 不認得 `HOME`：CLI 印的是要你執行 `auth login` 的那一句。skill 的配對第 1 步看到 `key=set` 就停下來，照「RoomCord 或擁有者給的 key 被拒絕」那一條請使用者通知 AI 部門或擁有者：配對存下的 key 用不到，因為環境變數優先。0.3.0 要等第 2 步 `auth login` 印出「注意：TVBS_TRENDS_API_KEY 有設定…」才停，那時 CLI 已經呼叫了 `POST /api/auth/connect/start`，用掉一次所有 RoomCord agent 共用的配對額度。
+- 值是 `ttk_` 開頭，或 CLI 不認得 `HOME`：CLI 印的是要你執行 `auth login` 的那一句。skill 的配對第 1 步看到 `key=set` 就停下來，照「RoomCord 或擁有者給的 key 被拒絕」那一條請使用者通知 AI 部門或擁有者：配對存下的 key 用不到，因為環境變數優先。0.3.0 要等第 2 步 `auth login` 印出「注意：TVBS_TRENDS_API_KEY 有設定…」才停，那時 CLI 已經呼叫了 `POST /api/auth/connect/start`，用掉一次所有 RoomCord agent 共用的配對額度。0.3.1 的第 2 步仍然看這一句，當作第 1 步沒擋到時的備援：看到就不把網址和代碼給任何人。
 - skill 也擋重複配對：剛配對好，再執行還是要你 `auth login`，就停下來請使用者通知 AI 部門。
 
 用量算在誰身上：
@@ -122,11 +122,14 @@ RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。從 2026
 
 ## 量過的事
 
-在本機對 CLI 0.6.1 量的（2026-12-12，Node v22.23.2；執行 `TVBS-AI/tvbs-trends-alert` 的 `294e521` 以 `git archive` 取出的 `clients/npm/src/cli.js`，不是 npm 上的套件；伺服器是 127.0.0.1 上的假伺服器，`HOME` 設成 `/var/lib/autoworker-hub/tenants/<id>/home` 的樣子，`XDG_CONFIG_HOME` 是暫時的目錄）。skill〈失敗時怎麼做〉的規則照這些寫，`test_pack_skill.py` 的 `CLI_SAYS` 是同一批文字：
+在本機對 CLI 0.6.1 量的（2026-12-12，Node v22.23.2；執行 `TVBS-AI/tvbs-trends-alert` 的 `05b3081` 以 `git archive` 取出的 `clients/npm/src/cli.js`，不是 npm 上的套件；伺服器是 127.0.0.1 上的假伺服器，`HOME` 設成 `/var/lib/autoworker-hub/tenants/<id>/home` 的樣子，`XDG_CONFIG_HOME` 是暫時的目錄）。skill〈失敗時怎麼做〉的規則照這些寫，`test_pack_skill.py` 的 `CLI_SAYS` 是同一批文字：
 
 - 沒有 key、伺服器回 401：先送身分（`X-Autoworker-Identity`，沒有 `Authorization`），exit 1，stderr 是 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` to sign in …``。
 - 沒有 key、身分得到 403：exit 1，stderr 是 ``HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity, and the agent has no key. To get one, run `tvbs-trends auth login` …``。
-- 沒有 key、身分得到 proxy 的 502（純文字的 body）：只送了身分的那一個請求，exit 1，stderr 是 `HTTP 502 Bad Gateway — RoomCord 的對外轉送（egress proxy）擋下了這個 agent 的 RoomCord 身分，請求沒有送到 TVBS Trends，這不是 TVBS Trends 故障。請把這段訊息告訴 AI 部門。`。`auth status` 印同一句，前面沒有 `HTTP 502 Bad Gateway — `。`auth login` 不看這個，照常開始配對（skill 不會走到這裡：查詢印出這一句時，skill 就停下來了）。
+- 沒有 key、身分得到 proxy 的 502（沒有 `cf-ray`，純文字的 body 是 `managed egress credential unavailable`）：只送了身分的那一個請求，exit 1，stderr 是 ``HTTP 502 Bad Gateway — RoomCord 的對外轉送擋下了這個 agent 的 RoomCord 身分，請求沒有送到 TVBS Trends，而這個 agent 沒有 key。要取得 key，run `tvbs-trends auth login` 用 TVBS 帳號配對。``。`auth status` 印同一句，前面沒有 `HTTP 502 Bad Gateway — `。`auth login` 照常開始配對（`pending`）。
+- 接著配對：再執行一次 `auth login --no-wait` 得到 `connected`；之後的查詢先送身分（502），再送配對存下的 token，200，exit 0。
+- 沒有 key、措辭不同的純文字 502（`egress denied`）：查詢印 `Request failed (HTTP 502): egress denied`，`auth status` 印 `Request failed (HTTP 502：egress denied)`。有 key 時這種 502 會改送 key，200。
+- 有 key、身分得到帶 `cf-ray` 的 502、HTML 的 502 或空 body 的 502：都只送一個請求，exit 1，stderr 依序是 `Request failed (HTTP 502): managed egress credential unavailable`、`Request failed (HTTP 502): <html>bad gateway</html>`、`Request failed (HTTP 502): no body`。
 - 環境變數有 key、身分得到 proxy 的 502：送了兩個請求（先身分、再 `Authorization`），第二個是 200，exit 0。
 - 身分得到 Worker 的 502（`{"detail":"TVBS Trends is temporarily unreachable"}`），有沒有 key 都一樣：只送一個請求，exit 1，stderr 是 `Request failed (HTTP 502): {"detail":"TVBS Trends is temporarily unreachable"}`。
 - 環境變數是 team key 的樣子、伺服器一律回 401：送了兩個請求（先身分、再 `Authorization`），stderr 是 `HTTP 401 Unauthorized — RoomCord 提供的憑證（TVBS_TRENDS_API_KEY）被 TVBS Trends 拒絕了。…`。`auth login` 印同一句，前面沒有 `HTTP 401 Unauthorized — `，exit 1（0.6.0 量的）。
@@ -160,7 +163,7 @@ RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。從 2026
 
 ## 還沒量過的事
 
-- **CLI 0.6.1 還沒有在 Hub 上跑過。** 上面的結果都是本機的假伺服器。proxy 的 502 是照 2026-12-11 在 Hub 上看到的回應做成的假回應。上架之後，要在綁了共用 key 的 flavor 建出的 agent、沒有 key 的 room agent、個人的 Assistant 上，各以同事的一句話發問，看伺服器的紀錄。
+- **CLI 0.6.1 還沒有在 Hub 上跑過。** 上面的結果都是本機的假伺服器。proxy 的 502 是照 2026-12-11 在 Hub 上看到的回應做成的假回應。配對存下的 token 經過 Hub 的 proxy 能不能拿到 200，也還沒有在 Hub 上量過。上架之後，要在綁了共用 key 的 flavor 建出的 agent、沒有 key 的 room agent、個人的 Assistant 上，各以同事的一句話發問，看伺服器的紀錄。
 - **Node 有沒有讀到 RoomCord 的憑證機構。** CLI 在 Node 22.19 以上的 22.x 或 24.5 以上會加入作業系統信任的憑證機構；更舊的 Node 只看內建的與 `NODE_EXTRA_CA_CERTS`。在 room agent 上量過 Node v24.22.3，個人的 Assistant 沒有量過。不信任時，每個請求都以憑證錯誤結束，skill 請使用者通知 AI 部門。
 - **身分**：伺服器還不接受，skill 裡「`source` 是 `roomcord-identity`」那一條還沒有真的走過。
 - **CLI 印出指令的「有新版」與「不是最新版」**：要 npm 上有更新的版本、它的 `package.json` 又寫了 skill 的版本才會出現，本機量不到。這兩句的文字是從 CLI 的程式（`src/update.js`）讀出來的。
