@@ -1,6 +1,6 @@
 {
   "id": "trends-query",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "TVBS Trends 趨勢查詢",
   "trustLevel": "community"
 }
