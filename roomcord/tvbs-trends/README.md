@@ -132,8 +132,8 @@ News Radar 在 RoomCord 量的（2026-12-02 起，在 News Radar 自己的主機
 
 在 Hub 上對 CLI 0.5.0 量的（2026-12-11 11:03Z，同一個 room agent，擁有者在 managed egress 設了一把 team key，credential 是 bearer；CLI 從 npm 的 `next` 安裝）：
 
-- `(cd / && npx -y @tvbs-ai/tvbs-trends@next auth status)`：exit 0，stdout 是 `{"source":"TVBS_TRENDS_API_KEY","kind":"team","name":"<team>"}`，stderr 是空的。
-- `(cd / && npx -y @tvbs-ai/tvbs-trends@next latest --window-hours 4)`：exit 0，stdout 是回應的信封，stderr 是空的。
+- `auth status`（以 npx 從 `/` 執行，版本用 dist-tag `next` 指定，裝到的是 0.5.0）：exit 0，stdout 是 `{"source":"TVBS_TRENDS_API_KEY","kind":"team","name":"<team>"}`，stderr 是空的。
+- `latest --window-hours 4`（同樣的執行方式）：exit 0，stdout 是回應的信封，stderr 是空的。
 - production 的伺服器對這兩個請求各有一筆紀錄：`api_call principal=<team> context=rest claimed_tenant_id=<那個 agent 的 tenant id>`。所以 CLI 接受了 RoomCord 重新簽發的憑證，`Authorization` 裡的替身值被換成 key，tenant id 也記到了。
 
 在 production 的伺服器量的（2026-12-11，`main` `07478a0` 上線之後）：
@@ -152,7 +152,7 @@ News Radar 在 RoomCord 量的（2026-12-02 起，在 News Radar 自己的主機
 ## 還沒量過的事
 
 - **這份 skill 的文字還沒有在 `key=set` 的 agent 上從頭走過。** 上面量的是 CLI 的兩個指令，不是 agent 照 `SKILL.md` 回答一個問題。上架之後要在綁了共用 key 的 flavor 建出的 agent 上以同事的一句話發問，確認不配對就得到答案，伺服器的紀錄是 `principal=roomcord-shared` 加那個 agent 的 tenant id。
-- **個人的 Assistant 上 Node 信不信任 RoomCord 的憑證機構。** 量過連得上的只有一個 room agent（Node 怎麼得到那個憑證機構沒有查，可能是 `NODE_EXTRA_CA_CERTS`）。個人的 Assistant（tenant id 是 `u` 開頭）沒有量過，`HOME` 是不是同一種路徑也沒有量過。所以 `key=set` 這條路還要在一個個人的 Assistant 上走一次。Node 不信任時，每個請求都以憑證錯誤結束，stderr 說「這個環境的憑證由 RoomCord 提供」，skill 請使用者通知 AI 部門。
+- **個人的 Assistant 上 Node 信不信任 RoomCord 的憑證機構。** 量過連得上的只有一個 room agent（Node 怎麼得到那個憑證機構沒有查，可能是 `NODE_EXTRA_CA_CERTS`）。個人的 Assistant（tenant id 是 `u` 開頭）沒有量過，`HOME` 是不是同一種路徑也沒有量過。照擁有者 2026-12-11 的決定，個人的 Assistant 不會拿到共用的 key，所以目前走不到這裡；之後要讓 Assistant 也有 key 時，先在一個 Assistant 上走一次 `key=set` 這條路。Node 不信任時，每個請求都以憑證錯誤結束，stderr 說「這個環境的憑證由 RoomCord 提供」，skill 請使用者通知 AI 部門。
 - **共用的 key 註冊之後，0.1.0 的 agent** 照它的 `scripts/trends.sh` 應該也查得到，因為腳本送的就是 `Authorization: Bearer`；但腳本不送 tenant id，伺服器分不出是哪個 agent。這是推論，註冊之後才量得到。
 - **`key=unset` 的 agent 在共用的 key 註冊之後還連不連得上**：沒有量過。Hub 如果連沒有拿到 key 的 agent 也重新簽發 `trends.tvbs.ai` 的憑證，配對那條路會以憑證錯誤結束，skill 會停下來告訴使用者。
 - 所有 RoomCord 的 agent 共用一個對外 IP，所以全公司在 RoomCord 的配對共用伺服器每個網路的上限：一分鐘內開始 5 次，同時 10 個還沒完成。skill 遇到 429 會請人等幾分鐘，不會自己重試。
