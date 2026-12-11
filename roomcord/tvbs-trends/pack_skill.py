@@ -3,8 +3,8 @@
 The Claude Code skill (plugins/tvbs-trends/skills/trends-query/) stays the one source of what an agent needs to know
 about the API: which command answers which question, the options, the response envelope and the common cases. The
 RoomCord edition takes those sections as they are and writes its own text only where a RoomCord agent differs: it
-always uses one server and one CLI, pinned to CLI_VERSION; an agent that RoomCord supplies a key to runs the data
-commands at once and never pairs; any other agent pairs once and keeps the key in its home.
+always uses one server and one CLI, pinned to CLI_VERSION; an agent runs the data commands at once and lets the CLI
+choose RoomCord's identity or a key; it pairs only when the CLI says it has neither, and keeps that key in its home.
 
     python3 pack_skill.py                     renders SKILL.md (the market build) from SKILL.template.md
     python3 pack_skill.py --pack DIR          writes DIR/trends-query-<version>.tgz and prints its SHA-256
@@ -56,11 +56,10 @@ CLAUDE_CODE_SKILL = REPO / "plugins/tvbs-trends/skills/trends-query"
 REGENERATE = "python3 roomcord/tvbs-trends/pack_skill.py"
 
 CLI_PACKAGE = "@tvbs-ai/tvbs-trends"
-# The CLI the RoomCord edition runs. 0.5.0 is the first that uses the key RoomCord supplies: inside a RoomCord agent
-# it sends TVBS_TRENDS_API_KEY through RoomCord's egress proxy, accepts the certificate the proxy re-signs, and
-# reports the agent's tenant id. 0.4.0, the version before it, trusts only Node's bundled certificate authorities, so
-# it cannot connect once the proxy handles the host.
-CLI_VERSION = "0.5.0"
+# The CLI the RoomCord edition runs. 0.6.0 tries the agent's RoomCord identity before any key, trusts the certificate
+# authorities its environment trusts (so RoomCord's egress proxy works for every key, personal ones too), and tells an
+# out-of-date agent the exact skill update to run. The skill's 〈失敗時怎麼做〉 keys on that version's messages.
+CLI_VERSION = "0.6.0"
 CLAUDE_CODE_CLI = f"npx -y {CLI_PACKAGE}@latest"
 CLI_PIN = re.compile(rf"{re.escape(CLI_PACKAGE)}@([0-9A-Za-z.-]+)")
 CLI_MENTION = re.compile(r"\bCLI (\d+\.\d+\.\d+)")

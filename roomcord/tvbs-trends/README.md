@@ -1,13 +1,13 @@
 # RoomCord 版的 trends-query
 
-這個資料夾產生 RoomCord skill market 上的 `trends-query`：同仁在自己的 Assistant 或 room 的 agent 上安裝。RoomCord 已經替那個 agent 準備好 Trends 的 key 時，同仁問了就得到答案，不用配對，也不用做任何設定。RoomCord 沒有準備 key 的 agent，第一次使用時用公司帳號按一次「允許」，之後的對話直接用，90 天後 key 到期再配對一次。配對的做法照 News Radar 的 `newsradar-query`。
+這個資料夾產生 RoomCord skill market 上的 `trends-query`：同仁在自己的 Assistant 或 room 的 agent 上安裝。RoomCord 已經替那個 agent 準備好身分或 key 時，同仁問了就得到答案，不用配對，也不用做任何設定。都沒有時，第一次使用時用公司帳號按一次「允許」，之後的對話直接用，90 天後 key 到期再配對一次。配對的做法照 News Radar 的 `newsradar-query`。
 
 Claude Code 版（`plugins/tvbs-trends/skills/trends-query/`）是 API 說明的唯一來源：哪個問題用哪個指令、參數、回應信封、常見情境，都從那裡原樣帶入。RoomCord 版只另外寫 RoomCord 不一樣的地方：
 
 - 一律連同一個伺服器，CLI 的版本固定，不用 `@latest`。
-- 兩條路都用 CLI 查資料。skill 先檢查環境變數 `TVBS_TRENDS_API_KEY` 有沒有設，只印出 `key=set` 或 `key=unset`，不印出值。
-- `key=set`：RoomCord 替這個 agent 準備了 key。直接執行查詢的指令，不配對，不執行 `auth login`。
-- `key=unset`：用 CLI 配對一次，key 存在那個 agent 的家目錄。
+- 不先檢查環境：agent 直接執行查詢的指令，用哪一種憑證由 CLI 決定（見〈CLI 用哪一種憑證〉）。
+- 只有 CLI 說沒有可以用的憑證時才配對，key 存在那個 agent 的家目錄。
+- 每一種失敗要怎麼做，都寫在 skill 的〈失敗時怎麼做〉這一節，依 CLI 印出的固定文字分辨。RoomCord 新的 flavor 的指示只說「失敗時照 skill 的步驟做」，所以這一節的標題不能改。
 
 ## 這裡有什麼
 
@@ -28,13 +28,15 @@ Claude Code 版（`plugins/tvbs-trends/skills/trends-query/`）是 API 說明的
 |---|---|---|
 | id | `trends-query` | `trends-query-test` |
 | 伺服器 | `https://trends.tvbs.ai` | `https://trends.tvbs.dev`（登入用 staging 的 Clerk） |
-| CLI | `npx -y @tvbs-ai/tvbs-trends@0.5.0`，從 npm | `scripts/test-cli.sh`：從指定的網址下載套件，SHA-256 不符就不執行 |
+| CLI | `npx -y @tvbs-ai/tvbs-trends@0.6.0`，從 npm | `scripts/test-cli.sh`：從指定的網址下載套件，SHA-256 不符就不執行 |
 | 套件裡的檔案 | `SKILL.md`、`skill.yaml` | 再加上 `scripts/test-cli.sh` |
 | 裝在哪裡 | skill market | 擁有者 Assistant 的私有 skill |
 
-- **market 版要等固定的那一版 CLI 上了 npm 才能上架。** 它執行的是 `@tvbs-ai/tvbs-trends@0.5.0`；npm 上還沒有這一版時，每個請求都會因為 npx 裝不到而失敗。這一版在 2026-12-11 從 `TVBS-AI/tvbs-trends-alert` 的 `main`（`ba6c02f`）發布到 npm，先掛在 `next` 這個 dist-tag，之後才是 `latest`；寫明版本的安裝在兩種 tag 下都裝得到。
+- **market 版要等固定的那一版 CLI 上了 npm 才能上架。** 0.3.0 執行的是 `@tvbs-ai/tvbs-trends@0.6.0`；npm 上還沒有這一版時，每個請求都會因為 npx 裝不到而失敗。寫這份說明時（2026-12-12）這一版還沒發布，只有 `npm pack` 打出的套件，SHA-256 是 `f7127b56c5838c5d9ca76b384306621c0d55f1c85544a0560b0353465c04e7b2（`TVBS-AI/tvbs-trends-alert` 的 `feat/cli-060` `373c43d`）`。發布時要發布這個檔案本身，不要重新打包。
+- **CLI 的 `package.json` 寫著帶它的 skill 版本**（`tvbsTrends.skill`，0.6.0 寫的是 `trends-query` 0.3.0）。CLI 叫 agent 更新時，就從這裡讀要更新到哪一版。兩邊要一起改：發新版 CLI 時，先決定哪一版 skill 帶它。
 - **測試版**用來在 CLI 的新版本上 npm 之前，先在 RoomCord 走一次。它不會測到 npx 從 npm 安裝的那一段；那一段 News Radar 已經在 RoomCord 跑過。
-- **測試版在拿到平台共用 key 的 agent 上查不到資料。** 共用的 key 只給 `trends.tvbs.ai`，測試版連的是 `trends.tvbs.dev`：檢查印出 `key=set`，替身值不會被換成 key，每個請求都是 401，skill 也不會改去配對。要測 `key=set` 那條路，那個 agent 的 `TVBS_TRENDS_API_KEY` 得是一把給 `trends.tvbs.dev` 的 key（見〈RoomCord 提供的 key〉）；`key=unset` 的 agent 可以測配對那條路。這一項是從下面量過的事推論的，還沒有實際跑過。
+- **測試版不會執行 CLI 印出的更新指令**：CLI 一律叫 agent 更新 `trends-query`，但測試版的 id 是 `trends-query-test`。測試版遇到這種訊息只告訴使用者。
+- **測試版在拿到平台共用 key 的 agent 上，可能只能靠身分查到資料。** 共用的 key 只給 `trends.tvbs.ai`，測試版連的是 `trends.tvbs.dev`：CLI 先送身分，身分沒有被接受時改送環境變數裡的替身值，替身值不會被換成 key，伺服器回 401，CLI 說 RoomCord 提供的憑證被拒絕了，skill 停下來請使用者通知 AI 部門，不會改去配對。要測 key 這條路，那個 agent 的 `TVBS_TRENDS_API_KEY` 得是一把給 `trends.tvbs.dev` 的 key；沒有 key 的 agent 可以測配對那條路。測試環境接不接受 RoomCord 的身分，要看伺服器那一邊。這一項是從 CLI 的程式推論的，還沒有實際跑過。
 
 ## 產生與打包
 
@@ -59,8 +61,8 @@ python3 roomcord/tvbs-trends/pack_skill.py --pack <資料夾>
 測試版。測試版的 `scripts/test-cli.sh` 寫著 CLI 套件的網址，所以要照這個順序做：
 
 1. 在 `TVBS-AI/tvbs-trends-alert` 要測的那個 commit 的 `clients/npm/` 執行 `npm pack`。之後都用這個檔案本身，不要重新打包：重新打包的 SHA-256 不一定一樣。
-2. 在這個 repo 開一個暫時的分支，把 CLI 套件 commit 成 `roomcord-test/tvbs-ai-tvbs-trends-0.5.0.tgz`，push 這個分支。
-3. 取這個 commit 的 raw 網址：`https://raw.githubusercontent.com/TVBS-AI/tvbs-skills/<commit>/roomcord-test/tvbs-ai-tvbs-trends-0.5.0.tgz`。網址裡用 commit，不用分支的名稱，這樣網址上的檔案不會變。
+2. 在這個 repo 開一個暫時的分支，把 CLI 套件 commit 成 `roomcord-test/tvbs-ai-tvbs-trends-0.6.0.tgz`，push 這個分支。
+3. 取這個 commit 的 raw 網址：`https://raw.githubusercontent.com/TVBS-AI/tvbs-skills/<commit>/roomcord-test/tvbs-ai-tvbs-trends-0.6.0.tgz`。網址裡用 commit，不用分支的名稱，這樣網址上的檔案不會變。
 4. 用這個網址打包測試版：
 
    ```bash
@@ -69,7 +71,7 @@ python3 roomcord/tvbs-trends/pack_skill.py --pack <資料夾>
 
 5. 把測試版的套件 commit 到同一個分支，成為第二個 commit。它不能和 CLI 套件放在同一個 commit：它的內容含有 CLI 套件那個 commit 的 hash。
 
-`pack_skill.py` 確認 CLI 套件是 `@tvbs-ai/tvbs-trends@0.5.0`，算出 SHA-256，和網址一起填進測試版的 `scripts/test-cli.sh`。兩個打包的指令都印出寫出的 `<id>-<版本>.tgz` 與它的 SHA-256。
+`pack_skill.py` 確認 CLI 套件是 `@tvbs-ai/tvbs-trends@0.6.0`，算出 SHA-256，和網址一起填進測試版的 `scripts/test-cli.sh`。兩個打包的指令都印出寫出的 `<id>-<版本>.tgz` 與它的 SHA-256。
 
 ## 上架的流程
 
@@ -77,82 +79,84 @@ python3 roomcord/tvbs-trends/pack_skill.py --pack <資料夾>
 - **由擁有者的 Assistant 發布（agent-first）**。market 的 id 屬於發布它的 Assistant。用對話請 Assistant 做，不要繞過 Assistant 自己發布。
 - **檔案以網址加 SHA-256 交給 Assistant**，不要把內容貼進訊息。在這個 repo 開一個暫時的分支，把套件 commit 成 `roomcord-test/<套件>.tgz`，給那個 commit 的 raw 網址。測試版照〈產生與打包〉的順序，和它的 CLI 套件放在同一個分支。發布後就可以刪掉 market 版的分支；測試版的分支要留到私下測試結束，因為每個裝了測試版的 agent 第一次執行時，才從這個分支下載 CLI。
 - **Assistant 照它自己的上架流程做**：先放成草稿、跑檢查，給擁有者看，等擁有者在下一則訊息明確核准才發布。第一次是建立新的 skill，之後是發布新版本。
-- **上架前的 key 檢查**：Assistant 上架前會找 key。一行裡只要有 `名稱=值` 或 `名稱: 值`（變數、YAML 的鍵、說明文字和註解都算），名稱含 secret、token、password、passwd 或 api key（`apikey`、`api_key`、`api-key`），值又像一把 key，它就擋下，要擁有者核准才能繼續。第一次上架時，當時套件裡的腳本有一個放正規表示式的 `TOKEN_SHAPE`，就因此被擋，後來改了名稱。放樣式或範例值的名稱，不要用這些字。`pack_skill.py` 打包時會用一個近似的規則先擋一次（`MARKET_KEY_CHECK`）；market 沒有公開它自己的規則，所以打包通過不代表 market 一定通過。
+- **上架前的 key 檢查**：Assistant 上架前會找 key。一行裡只要有 `名稱=值` 或 `名稱: 值`（變數、YAML 的鍵、說明文字和註解都算），名稱含 secret、token、password、passwd 或 api key（`apikey`、`api_key`、`api-key`），值又像一把 key，它就擋下，要擁有者核准才能繼續。第一次上架時，當時套件裡的腳本有一個放正規表示式的 `TOKEN_SHAPE`，就因此被擋，後來改了名稱。放樣式或範例值的名稱，不要用這些字。`pack_skill.py` 打包時會用一個近似的規則先擋一次（`MARKET_KEY_CHECK`）；market 沒有公開它自己的規則，所以打包通過不代表 market 一定通過。CLI 輸出的 JSON 不要原樣寫進 skill：`token_path` 接著冒號與值，就符合這個規則。
 - **版本發布後不能改**：每次上架都要升 `skill.json` 的版本。
-- **已安裝的 agent 不會自動更新**：發新版後，請每個裝了的 agent 自己更新。
-- **先私下測，再上架**：測試版裝成 Assistant 的私有 skill，在新的對話以同事的一句話發問，走完配對；再開一個新的對話，確認沿用同一把 key。`key=set` 那條路要在一個 room agent 和一個個人的 Assistant 上各走一次：兩種 agent 的環境不一定一樣（見〈還沒量過的事〉）。agent 的回覆不能當證據，要看伺服器的紀錄：配對的名稱、來源網路，以及之後的請求用的是哪一把 key。
+- **已安裝的 agent 怎麼更新**：0.2.0 以前的 agent 不會自己更新，發新版後要請每個裝了的 agent 更新。0.3.0 起，伺服器要求更新的 CLI（HTTP 426，或回應的 `X-Client-Min`），或有更新的 CLI（`X-Client-Latest`）時，CLI 印出 `autoworker-hub-client skill update trends-query@<版本>`（只信 TVBS 的伺服器，426 要求的最低版本又比執行中的 CLI 新時才印），skill 讓 agent 照〈失敗時怎麼做〉的「更新 skill」執行這一個指令：發佈者已經核准，agent 自己的規則要求先問擁有者時才先問。所以伺服器開始要求新版之前，那一版 skill 要已經在 market 上。
+- **先私下測，再上架**：測試版裝成 Assistant 的私有 skill，在新的對話以同事的一句話發問，走完配對；再開一個新的對話，確認沿用同一把 key。有 RoomCord 的 key 那條路要在一個 room agent 和一個個人的 Assistant 上各走一次：兩種 agent 的環境不一定一樣（見〈還沒量過的事〉）。agent 的回覆不能當證據，要看伺服器的紀錄：配對的名稱、來源網路，以及之後的請求用的是哪一個身分或哪一把 key。
 
-## RoomCord 提供的 key
+## CLI 用哪一種憑證
 
-skill 只看環境變數 `TVBS_TRENDS_API_KEY` 有沒有設。有設（`key=set`）時有兩種來源，skill 不分辨，做法一樣：
+skill 不看環境變數，也不選路：每次都直接執行查詢的指令。CLI 0.6.0 在 RoomCord 的 agent 裡（`HOME` 在 `/var/lib/autoworker-hub/tenants/<tenant id>/` 下）這樣做：
 
-- **平台共用的 key**：RoomCord 的 Hub 替綁了這把 key 的 flavor 的每個 agent 設好，同仁和 agent 的擁有者都不用做任何事。寫這份說明時（2026-12-11）這把 key 還沒有註冊到 Hub；擁有者決定只綁一個新的 flavor（「TVBS 新聞情報」，預先裝好這個 skill），不綁基本的 flavor。要註冊的內容已經定好：header `Authorization`，值的樣板 `Bearer {{KEY}}`，環境變數 `TVBS_TRENDS_API_KEY`，主機 `trends.tvbs.ai`。其他 flavor 的 agent 沒有這把 key，所以配對那條路完整保留。
-- **擁有者自己設的 key**：擁有者在 RoomCord 的 managed egress 替一個 agent 設一把 Trends 的 team key，這把 key 給它回答的每個人共用。credential 由擁有者自己設，這個 repo 不提供設定的工具。Hub 的管理者在 2026-12-11 查到，自己設了 `TVBS_TRENDS_API_KEY` 的 agent 只有一個：這個 skill 的擁有者示範用的 room agent，設的是 `Authorization` 與 `Bearer {{KEY}}`。
+1. 先送 RoomCord 的身分：header `X-Autoworker-Identity` 帶一個固定的替身值，RoomCord 的 egress proxy 把它換成簽過名的身分。伺服器接受（2xx）就是結果，不送 key。
+2. 身分得到 401、403 或 503，而且有 key 時，改送 key 再試一次：環境變數 `TVBS_TRENDS_API_KEY`，沒有的話用配對存下的 key，放在 `Authorization: Bearer`。
+3. 其他的失敗（例如連不上、憑證沒有通過、429、500）就是結果，不改送 key。沒有 key 時，身分被拒絕就是結果：401 印 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` …``，403 印 `HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity …`。skill 看到 ``run `tvbs-trends auth login` `` 就配對。503 是服務或身分驗證暫時無法使用，CLI 不叫你配對，skill 也不配對。
 
-credential 這樣設，兩種來源都一樣：
+伺服器在 production 還不接受身分（CLI 的 README，2026-12-12）：現在每個 agent 都是第 1 步被拒絕，靠第 2 步的 key 或配對。伺服器開始接受之後，skill 和 CLI 都不用改。
 
-- 環境變數 `TVBS_TRENDS_API_KEY`，`provider` 必填。
-- 主機只填這一版連的主機：market 版 `trends.tvbs.ai`，測試版 `trends.tvbs.dev`。填了別的主機，替身值不會被換成 key，伺服器回 401。
-- `authentication: bearer`。Hub 只在 credential 設定的那一個 header 裡換替身值，CLI 在 RoomCord 的 agent 裡送的就是 `Authorization: Bearer`。
-- 要是 team key，不能是個人 key（`ttk_` 開頭）。替身值和真的 key 開頭一樣，CLI 看到 `ttk_` 開頭的值就只信任 Node 內建的憑證機構，不接受 RoomCord 重新簽發的憑證：每個請求都是 exit 1，stderr 是 `Request error: fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)`，下一行有「這個 CLI 只信任 Node 內建的憑證機構（不理會 NODE_EXTRA_CA_CERTS）」。skill 在 `key=set` 時看到這一句，就告訴使用者這個 agent 的 managed egress 設的是個人 key，要請設定的人換成 AI 部門給的 team key 或把它拿掉，然後停下來，不配對。0.1.0 用 curl 送請求，沒有這個限制；設了個人 key 的擁有者要換成 team key，或拿掉自己設的 credential、改用平台共用的 key。
-  - skill 不看 key 的值，這個判斷是從那一句訊息推出來的。它假設 CLI 認得這是 Hub 的 tenant（`HOME` 在 `/var/lib/autoworker-hub/tenants/<tenant id>/` 裡）：`HOME` 在別的地方時，team key 也會得到同一句訊息。
-  - 同樣是憑證錯誤，stderr 的下一行是「這個環境的憑證由 RoomCord 提供…」時，key 沒有問題，是 Node 不信任 RoomCord 重新簽發的憑證：skill 請使用者通知 AI 部門。
+環境變數裡的 key 有兩種來源，skill 不分辨：
+
+- **平台共用的 key**：RoomCord 的 Hub 替綁了這把 key 的 flavor 的每個 agent 設好。擁有者決定（2026-12-11）只綁一個新的 flavor（「TVBS 新聞情報」，預先裝好這個 skill），不綁基本的 flavor。註冊的內容：header `Authorization`，值的樣板 `Bearer {{KEY}}`，環境變數 `TVBS_TRENDS_API_KEY`，主機 `trends.tvbs.ai`。
+- **擁有者自己設的 key**：擁有者在 RoomCord 的 managed egress 替一個 agent 設一把 Trends 的 key，這把 key 給它回答的每個人共用。credential 由擁有者自己設，這個 repo 不提供設定的工具。設定的方式：環境變數 `TVBS_TRENDS_API_KEY`，`provider` 必填；主機只填這一版連的主機（market 版 `trends.tvbs.ai`，測試版 `trends.tvbs.dev`），填了別的主機，替身值不會被換成 key；`authentication: bearer`，因為 Hub 只在 credential 設定的那一個 header 裡換替身值。0.2.0 要求這把 key 是 team key；CLI 0.6.0 對個人 key（`ttk_` 開頭）也接受 RoomCord 重新簽發的憑證，所以個人 key 也連得上。
+
+key 被拒絕時：
+
+- 值不是 `ttk_` 開頭、`HOME` 又是 Hub 的 tenant 時，CLI 當它是 RoomCord 提供的 key，印「RoomCord 提供的憑證（TVBS_TRENDS_API_KEY）被 TVBS Trends 拒絕了。這不是重新登入或配對能解決的，請通知 AI 部門。」skill 照這一句請使用者通知 AI 部門，不配對。
+- 值是 `ttk_` 開頭，或 CLI 不認得 `HOME`：CLI 印的是要你執行 `auth login` 的那一句。skill 照著配對，但 `auth login` 會先印「注意：TVBS_TRENDS_API_KEY 有設定，之後的呼叫會優先用它，而不是登入後的 token。」skill 在第 2 步看到這一句就不把代碼給任何人，請設這把 key 的人檢查或拿掉它：配對存下的 key 用不到，因為環境變數優先。
+- skill 也擋重複配對：剛配對好，再執行還是要你 `auth login`，就停下來請使用者通知 AI 部門。
 
 用量算在誰身上：
 
-- `key=set`：伺服器的紀錄是 RoomCord 的那把 key（平台共用的 key，或擁有者設的 team key），加上 CLI 回報的 tenant id，所以分得出是哪一個 agent。個人 key 不會經過這條路，也分不出是 room 裡的哪一個人問的。伺服器記下 tenant id 的這一段已經在 production 上線（`TVBS-AI/tvbs-trends-alert` 的 `main` `07478a0`，2026-12-11 09:31Z），見〈量過的事〉。
-- 配對：和 0.1.0 一樣，算在按「允許」的人身上。
-- 已經配對過的 agent 之後拿到 RoomCord 的 key 時，`TVBS_TRENDS_API_KEY` 優先。配對的那把個人 key 留在 agent 的家目錄，不再使用；按「允許」的人可以到 `https://trends.tvbs.ai/account` 撤銷。
+- 身分：伺服器記的是這個 agent。伺服器怎麼記，要等它開始接受身分才知道。
+- 環境變數的 key：伺服器的紀錄是那把 key，加上 CLI 回報的 tenant id（`X-RoomCord-Tenant`，從 `HOME` 讀出來），所以分得出是哪一個 agent。伺服器記下 tenant id 的這一段已經在 production 上線（`TVBS-AI/tvbs-trends-alert` 的 `main` `07478a0`，2026-12-11 09:31Z）。
+- 配對：算在按「允許」的人身上。room agent 的這把 key 給 room 裡的每個人共用，skill 請人按「允許」時會說清楚，也說可以到 `/account` 撤銷、90 天後到期。
 
 ### CLI 為什麼連得上
 
-RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。對設了 key 的主機，Hub 的 egress proxy 解開連線，把替身值換成真的 key，再用 RoomCord 自己的憑證機構重新簽發這個主機的憑證。沒有設 key 的主機，憑證是主機自己的。
+RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。從 2026-12-11 起，Hub 的 egress proxy 對每個 agent 都解開 `trends.tvbs.ai` 的連線，用 RoomCord 自己的憑證機構重新簽發憑證，並把請求裡的替身值換成真的值。
 
-- CLI 從 0.4.0 版起只信任 Node 內建的憑證機構，不理會 `NODE_EXTRA_CA_CERTS`，所以連不上 RoomCord 重新簽發憑證的主機。0.1.0 因此在 `key=set` 時不執行 CLI，改用 curl 的腳本 `scripts/trends.sh`。
-- 0.5.0 版多了一個例外：`HOME` 在 Hub 的 tenant 目錄（`/var/lib/autoworker-hub/tenants/<tenant id>/`）裡，這次要送的又是環境變數 `TVBS_TRENDS_API_KEY` 的值（沒有 `--api-key`，值不是 `ttk_` 開頭）時，CLI 照 Node 原本的設定信任憑證機構。RoomCord 的憑證機構在 Node 信任的清單裡（例如放在 `NODE_EXTRA_CA_CERTS`）時，CLI 就接受 RoomCord 重新簽發的憑證。在一個 room agent 上量過連得上；個人的 Assistant 還沒有量過（見〈還沒量過的事〉）。這是 0.2.0 在 `key=set` 時執行 CLI 的依據。
-- `HOME` 在 Hub 的 tenant 目錄裡時，CLI 送往 TVBS 伺服器的每個請求都加上 `X-RoomCord-Tenant`，值是從 `HOME` 讀出來的 tenant id。用的是哪一把 key 都一樣，配對的 agent 也送。tenant id 由程式填，模型不經手，也沒有參數或其他變數可以改它。curl 的腳本不送這個 header，伺服器分不出是哪個 agent：這是 0.2.0 不再用腳本的原因。
-- 其他情況和 0.4.0 版一樣：`--api-key`、配對存下的個人 key、`ttk_` 開頭的環境變數，都只信任 Node 內建的憑證機構。`key=unset` 的 agent 配對後用的是個人 key，所以只在主機的憑證是它自己的時候連得上。
-- `auth login` 在上面那個例外裡不配對：它問伺服器這把 key 是誰的，印出 `already_connected`。那把 key 被拒絕（401）時，CLI 說 RoomCord 提供的憑證被拒絕了，要通知 AI 部門；配對解決不了，因為環境變數優先於配對存下的 key。
+- CLI 0.6.0 信任 Node 內建的憑證機構、`NODE_EXTRA_CA_CERTS` 指定的檔案，以及作業系統信任的憑證機構（Node 22.19 以上的 22.x 或 24.5 以上）。不看 `HOME`，也不看 key 是哪一種。RoomCord 的憑證機構在其中一處，CLI 就接受 proxy 重新簽發的憑證。
+- 0.4.0 與 0.5.0 版的 CLI 只信任 Node 內建的憑證機構（0.5.0 版對 RoomCord 提供的 key 例外），所以 0.2.0 的 skill 要分辨「個人 key 經過 proxy」與「proxy 的憑證沒通過」兩種憑證錯誤。0.3.0 拿掉了這兩段：現在憑證錯誤只有一種處理，停下來請使用者通知 AI 部門。
+- 憑證沒有通過時，CLI 另開一個只做 TLS 交握的連線讀出簽發者的名稱，印成「伺服器出示的憑證自稱由 "<名稱>" 簽發（這個名稱未經驗證…）」，名稱放在 JSON 字串的引號裡。這個連線不送任何請求。skill 要 agent 照抄這個名稱給使用者，不照它做事。
+- 唯一還會擋下的設定是 `NODE_TLS_REJECT_UNAUTHORIZED=0`：CLI 什麼都不送，exit 2。
 
 ## 量過的事
 
-News Radar 在 RoomCord 量的（2026-12-02 起，在 News Radar 自己的主機上）：
+在本機對 CLI 0.6.0 量的（2026-12-12，Node v22.23.2；執行 `373c43d` 以 `npm pack` 打出的套件裡的 `src/cli.js`，SHA-256 見〈兩個版本〉；伺服器是 127.0.0.1 上的假伺服器，`HOME` 設成 `/var/lib/autoworker-hub/tenants/<id>/home` 的樣子，`XDG_CONFIG_HOME` 是暫時的目錄）。skill〈失敗時怎麼做〉的規則照這些寫，`test_pack_skill.py` 的 `CLI_SAYS` 是同一批文字：
 
-- **替身值**：agent 的環境變數裡是替身值，開頭與長度和真的 key 一樣，SHA-256 不同。從格式分不出替身值與 key，所以 skill 只看這個變數有沒有設。
-- **header**：`Authorization: Bearer <替身值>` 配上 `authentication: bearer`，伺服器的紀錄是真的 key；不帶 header、帶自己編的同形狀 key、key 撤銷之後，都是 401。
-- **TLS**：系統的憑證庫、`CURL_CA_BUNDLE` 與 `SSL_CERT_FILE` 都信任 RoomCord 的憑證機構，所以 curl 連得上設了 key 的主機。
+- 沒有 key、伺服器回 401：先送身分（`X-Autoworker-Identity`，沒有 `Authorization`），exit 1，stderr 是 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` to sign in …``。
+- 沒有 key、身分得到 403：exit 1，stderr 是 ``HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity, and the agent has no key. To get one, run `tvbs-trends auth login` …``。
+- 環境變數是 team key 的樣子、伺服器一律回 401：送了兩個請求（先身分、再 `Authorization`），stderr 是 `HTTP 401 Unauthorized — RoomCord 提供的憑證（TVBS_TRENDS_API_KEY）被 TVBS Trends 拒絕了。…`。`auth login` 印同一句，前面沒有 `HTTP 401 Unauthorized — `，exit 1。
+- 環境變數是 `ttk_` 開頭、伺服器一律回 401：查詢的 stderr 是要你 `auth login` 的那一句；`auth login --no-wait` 開始配對（`pending`），stderr 第一行是「注意：TVBS_TRENDS_API_KEY 有設定…」。
+- 伺服器接受身分：`auth login` 印 `already_connected`，`source` 是 `roomcord-identity`，`token_path` 是 null，不配對；查詢只送一個請求。
+- 426 而且回應的 `upgrade` 欄位完整：exit 1，stderr 是 `HTTP 426 Upgrade Required`、「這個 tvbs-trends CLI（0.6.0）太舊…」、單獨一行（前面兩個空白）的 `autoworker-hub-client skill update trends-query@<版本>`、「更新後請開一個新的對話再試…」。`upgrade` 欄位不對（例如 skill 不是 `trends-query`）時沒有指令，改說「請把 trends-query skill 更新到最新版。」。`HOME` 不是 tenant 時說改用 npm 上最新版的 CLI。
+- 200 加上更新的 `X-Client-Latest`：exit 0，stdout 是資料，stderr 一行「提示：tvbs-trends CLI 有新版 …（目前 0.6.0）。請更新 trends-query skill，之後開新的對話就會用到。」npm 上沒有更新的版本，所以沒有指令。
+- 200 加上更新的 `X-Client-Min`：exit 0，stdout 是資料，stderr 是「太舊」那段說明，沒有 `HTTP 426`。
+- 伺服器的憑證是自己簽的：exit 1，stderr 是 `Request error: fetch failed (DEPTH_ZERO_SELF_SIGNED_CERT)`、「伺服器的憑證不是這個 CLI 信任的憑證機構簽發的。…」、「伺服器出示的憑證自稱由 "<名稱>" 簽發…」。假伺服器沒有收到任何請求。`auth login` 一樣。
+- 連不上：`Request error: fetch failed (ECONNREFUSED)`。
+- 有 key、伺服器回 403、429、500：`Request failed (HTTP 403): {"detail":…}`，429 與 500 同樣的格式。`auth login` 開始配對時得到 429：`Request failed (HTTP 429：<detail>)`。
+- `NODE_TLS_REJECT_UNAUTHORIZED=0`：exit 2，stderr 是「NODE_TLS_REJECT_UNAUTHORIZED=0 有設定：…」。
+- 沒有 key、伺服器回 503：exit 1，stderr 是 `HTTP 503 Service Unavailable — TVBS Trends 暫時無法使用（服務本身，或它對 RoomCord 身分的檢查暫時停擺），這不是登入的問題，不需要執行 auth login。請過幾分鐘再試。`。`auth login` 印同一句，前面沒有 `HTTP 503 Service Unavailable — `，只送了身分的那一個請求，沒有開始配對。
+- 環境變數的 key 裡有換行、伺服器不接受身分：exit 1，stderr 是 `Request error: the key has a control character, such as a line break, inside it, so it was not sent. …`，伺服器只收到身分的那一個請求，stderr 沒有 key。
+- 參數錯誤：`Request error: --window-hours must be one of 4, 24, 48, got 5`；`Unknown option '--nope'`。
+- 失敗的 CLI 接上 `| jq`：整行的 exit 是 0，stdout 是空的，錯誤只在 stderr。所以 skill 要 agent 看 stderr，不看 exit code。
 
-在 Hub 上對 Trends 量的（2026-12-11，一個設了 Trends key 的 room agent，Node v24.22.3）：
+之前量的，現在還成立的：
 
-- agent 的 `HOME` 是 `/var/lib/autoworker-hub/tenants/<tenant id>/home`。
-- 0.4.0 版的 CLI 在設了 key 的主機上連不上：`UNABLE_TO_VERIFY_LEAF_SIGNATURE`。
-- Hub 只換 agent 自己送出的替身值，不會自己加 header，而且只在 credential 設定的那一個 header 裡換。credential 設成 bearer 時：`Authorization: Bearer` 帶替身值是 200；同一個替身值放在 `X-API-Key` 是 401；不帶 header 是 401。
+- **替身值**（News Radar，2026-12-02 起）：agent 的環境變數裡是替身值，開頭與長度和真的 key 一樣，SHA-256 不同。
+- **header**（2026-12-11，一個設了 Trends key 的 room agent）：Hub 只換 agent 自己送出的替身值，不會自己加 header，而且只在 credential 設定的那一個 header 裡換。credential 設成 bearer 時：`Authorization: Bearer` 帶替身值是 200；放在 `X-API-Key` 是 401；不帶 header 是 401。
+- **`HOME`**（同一個 agent）：`/var/lib/autoworker-hub/tenants/<tenant id>/home`。
+- **tenant id 的紀錄**（2026-12-11，0.5.0 版的 CLI 在同一個 agent 上）：production 的紀錄是 `api_call principal=<team> context=rest claimed_tenant_id=<那個 agent 的 tenant id>`。0.6.0 版送 tenant id 的方式沒有變。
+- **npm 的錯誤**：npx 裝不到套件時，npm 的錯誤最後一行是 `npm error A complete log of this run can be found in: <npm 的快取目錄>/_logs/…`。快取目錄預設在家目錄下，路徑裡有 tenant id，所以 skill 要 agent 轉述時拿掉路徑。
 
-同一天查到 0.1.0 裝在 12 個 agent 上。
-
-在 Hub 上對 CLI 0.5.0 量的（2026-12-11 11:03Z，同一個 room agent，擁有者在 managed egress 設了一把 team key，credential 是 bearer；CLI 從 npm 的 `next` 安裝）：
-
-- `auth status`（以 npx 從 `/` 執行，版本用 dist-tag `next` 指定，裝到的是 0.5.0）：exit 0，stdout 是 `{"source":"TVBS_TRENDS_API_KEY","kind":"team","name":"<team>"}`，stderr 是空的。
-- `latest --window-hours 4`（同樣的執行方式）：exit 0，stdout 是回應的信封，stderr 是空的。
-- production 的伺服器對這兩個請求各有一筆紀錄：`api_call principal=<team> context=rest claimed_tenant_id=<那個 agent 的 tenant id>`。所以 CLI 接受了 RoomCord 重新簽發的憑證，`Authorization` 裡的替身值被換成 key，tenant id 也記到了。
-
-在 production 的伺服器量的（2026-12-11，`main` `07478a0` 上線之後）：
-
-- 共用的 key 放在 `Authorization: Bearer`、再帶 `X-RoomCord-Tenant: <id>` 的請求，紀錄是 `api_call principal=roomcord-shared context=rest claimed_tenant_id=<id>`。tenant id 是請求自己報的，只用來統計。
-
-在本機對 CLI 0.5.0 量的（2026-12-11，Node v22.23.2，npm 10.9.8；伺服器在 127.0.0.1，憑證機構與 key 都是隨手編的）。skill〈出錯時〉與〈一定要遵守〉的規則照這些寫：
-
-- `HOME` 在 Hub 的 tenant 目錄裡、變數的值是 `ttk_` 開頭、簽發伺服器憑證的機構放在 `NODE_EXTRA_CA_CERTS`：exit 1，stderr 是 `Request error: fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)`，下一行是「伺服器的憑證不是 Node 內建的憑證機構簽發的。這個 CLI 只信任 Node 內建的憑證機構（不理會 NODE_EXTRA_CA_CERTS）…」。
-- 同一個 `HOME`、值不是 `ttk_` 開頭、Node 不信任那個憑證機構：exit 1，第一行一樣，下一行是「伺服器的憑證不是 Node 目前信任的憑證機構簽發的（包含 NODE_EXTRA_CA_CERTS 加進來的）。這個環境的憑證由 RoomCord 提供…」。
-- 同一個 `HOME`、值不是 `ttk_` 開頭、Node 信任那個憑證機構：請求帶 `Authorization: Bearer` 與 `X-RoomCord-Tenant`，沒有 `X-API-Key`。
-- 失敗的 CLI 接上 `| jq`：整行的 exit 是 0，stdout 是空的，錯誤只在 stderr。成功、但 jq 篩選之後沒有東西時，exit 也是 0，stdout 與 stderr 都是空的。所以 skill 要 agent 看 stderr，不看 exit code。
-- npx 裝不到套件時，npm 的錯誤最後一行是 `npm error A complete log of this run can be found in: <npm 的快取目錄>/_logs/…`。快取目錄預設在家目錄下，路徑裡有 tenant id，所以 skill 要 agent 轉述時拿掉路徑。
-- `npx -y` 第一次從本機的套件檔安裝（離線）時，stderr 沒有東西。npm 在別的情況會不會印 `npm warn`、`npm notice` 沒有量過；skill 把只有這類提示的 stderr 當成成功。
+同一天（2026-12-11）查到 0.1.0 裝在 12 個 agent 上。
 
 ## 還沒量過的事
 
-- **這份 skill 的文字還沒有在 `key=set` 的 agent 上從頭走過。** 上面量的是 CLI 的兩個指令，不是 agent 照 `SKILL.md` 回答一個問題。上架之後要在綁了共用 key 的 flavor 建出的 agent 上以同事的一句話發問，確認不配對就得到答案，伺服器的紀錄是 `principal=roomcord-shared` 加那個 agent 的 tenant id。
-- **個人的 Assistant 上 Node 信不信任 RoomCord 的憑證機構。** 量過連得上的只有一個 room agent（Node 怎麼得到那個憑證機構沒有查，可能是 `NODE_EXTRA_CA_CERTS`）。個人的 Assistant（tenant id 是 `u` 開頭）沒有量過，`HOME` 是不是同一種路徑也沒有量過。照擁有者 2026-12-11 的決定，個人的 Assistant 不會拿到共用的 key，所以目前走不到這裡；之後要讓 Assistant 也有 key 時，先在一個 Assistant 上走一次 `key=set` 這條路。Node 不信任時，每個請求都以憑證錯誤結束，stderr 說「這個環境的憑證由 RoomCord 提供」，skill 請使用者通知 AI 部門。
-- **共用的 key 註冊之後，0.1.0 的 agent** 照它的 `scripts/trends.sh` 應該也查得到，因為腳本送的就是 `Authorization: Bearer`；但腳本不送 tenant id，伺服器分不出是哪個 agent。這是推論，註冊之後才量得到。
-- **`key=unset` 的 agent 在共用的 key 註冊之後還連不連得上**：沒有量過。Hub 如果連沒有拿到 key 的 agent 也重新簽發 `trends.tvbs.ai` 的憑證，配對那條路會以憑證錯誤結束，skill 會停下來告訴使用者。
+- **CLI 0.6.0 還沒有在 Hub 上跑過。** 上面 0.6.0 的結果都是本機的假伺服器。上架之後，要在綁了共用 key 的 flavor 建出的 agent、沒有 key 的 room agent、個人的 Assistant 上，各以同事的一句話發問，看伺服器的紀錄。
+- **Node 有沒有讀到 RoomCord 的憑證機構。** CLI 在 Node 22.19 以上的 22.x 或 24.5 以上會加入作業系統信任的憑證機構；更舊的 Node 只看內建的與 `NODE_EXTRA_CA_CERTS`。在 room agent 上量過 Node v24.22.3，個人的 Assistant 沒有量過。不信任時，每個請求都以憑證錯誤結束，skill 請使用者通知 AI 部門。
+- **身分**：伺服器還不接受，skill 裡「`source` 是 `roomcord-identity`」那一條還沒有真的走過。
+- **CLI 印出指令的「有新版」與「不是最新版」**：要 npm 上有更新的版本、它的 `package.json` 又寫了 skill 的版本才會出現，本機量不到。這兩句的文字是從 CLI 的程式（`src/update.js`）讀出來的。
+- **`autoworker-hub-client skill update trends-query@<版本>`** 還沒有 agent 照 skill 執行過：這個指令在 agent 裡能不能執行、執行時會不會要擁有者確認，都要在 Hub 上量。
+- **`HOME` 不是 Hub 的樣子時**（例如 Hub 搬了目錄），CLI 不送身分，RoomCord 的 key 被拒絕時印的是要你 `auth login` 的那一句，更新的說明叫你改用 npm 上最新版的 CLI。skill 照第 2 步的「`TVBS_TRENDS_API_KEY` 有設定」停下來，更新時告訴使用者 skill 要更新。這是推論。
 - 所有 RoomCord 的 agent 共用一個對外 IP，所以全公司在 RoomCord 的配對共用伺服器每個網路的上限：一分鐘內開始 5 次，同時 10 個還沒完成。skill 遇到 429 會請人等幾分鐘，不會自己重試。
