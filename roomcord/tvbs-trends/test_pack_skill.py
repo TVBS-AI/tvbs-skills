@@ -440,6 +440,39 @@ class Package(unittest.TestCase):
         for leaked in ("ttk_" + "Ab-_" * 10 + "xyz", "TVBS_TRENDS_API_KEY=" + "changeme_newsroom"):
             self.assertEqual(ps.key_shaped({"f": ps.PackageFile(leaked.encode(), 0o644)}), ["f"], leaked)
 
+    def test_no_line_would_be_stopped_by_the_market_s_key_check(self) -> None:
+        for build in (MARKET, TEST):
+            self.assertEqual(ps.stopped_by_key_check(built(build)), [], build.kind)
+        # Each sample is put together here, so this file holds no such line. The first is the line of 0.1.0's
+        # script that the market stopped.
+        stopped = (
+            "TOKEN" + "_SHAPE='ttk_[A-Za-z0-9_-]{20}'",
+            "X-API-" + "Key: a1B2c3D4e5F6",
+            "client_" + 'secret = "s3cr3t-value-0001"',
+            "# the api " + "key: changeme_newsroom",
+            "PASS" + "WORD=hunter2hunter2",
+        )
+        passed = (
+            '[ -n "${TVBS_TRENDS_API_KEY:+x}" ] && k=set',
+            "不要加 `--api-key`，也不要設定或更改 `TVBS_TRENDS_API_KEY`。",
+            "key=set agent=room",
+            "window_hours=24 num_trends=10",
+        )
+        for line in stopped:
+            files = {"f": ps.PackageFile(f"first\n{line}\n".encode(), 0o644)}
+            self.assertEqual(ps.stopped_by_key_check(files), ["f:2"], line)
+        for line in passed:
+            self.assertEqual(ps.stopped_by_key_check({"f": ps.PackageFile(line.encode(), 0o644)}), [], line)
+
+    def test_pack_refuses_a_line_the_market_s_key_check_would_stop(self) -> None:
+        stopped = "api_" + "key: changeme_newsroom"
+        files = {**built(MARKET), "scripts/extra.sh": ps.PackageFile(stopped.encode(), 0o755)}
+        with tempfile.TemporaryDirectory() as scratch, mock.patch.object(ps, "package_files", return_value=files):
+            with self.assertRaises(ValueError) as caught:
+                ps.pack(Path(scratch), MARKET)
+            self.assertIn("scripts/extra.sh:1", str(caught.exception))
+            self.assertEqual(list(Path(scratch).iterdir()), [])
+
     def test_no_file_of_this_folder_holds_key_shaped_text(self) -> None:
         # Not only what is packed: the README, the tests and the scripts are public in the repo too.
         files = {

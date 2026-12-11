@@ -66,6 +66,12 @@ PRODUCTION = "https://trends.tvbs.ai"
 TESTING = "https://trends.tvbs.dev"
 # A personal token (ttk_ and 43 base64url characters), or a value written after the key's variable.
 KEY_SHAPES = (re.compile(r"ttk_[A-Za-z0-9_-]{43}"), re.compile(r"TVBS_TRENDS_API_KEY=[A-Za-z0-9_-]{8}"))
+# The market's key check before a publish, as README.md describes it: a line with name=value or name: value, where
+# the name holds one of these words and the value looks like a key. The market does not publish its pattern. This one
+# is set from what is known: it stops the line the first publish was stopped on, and no line that was published.
+MARKET_KEY_CHECK = re.compile(
+    r"(?i)[a-z0-9_-]*(?:secret|token|passw(?:or)?d|api[ _-]?key)[a-z0-9_-]*[\"'`]?\s*[=:]\s*[\"'`]?[!-~]{8,}"
+)
 # test-cli.sh's values, which only the test build fills in.
 PLACEHOLDERS = ("@@CLI_TARBALL_URL@@", "@@CLI_TARBALL_SHA256@@", "@@BASE_URL@@")
 URL = re.compile(r"^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~%+-]+)+$")
@@ -351,6 +357,16 @@ def key_shaped(files: Mapping[str, PackageFile]) -> list[str]:
     return sorted(path for path, file in files.items() if any(s.search(file.content.decode()) for s in KEY_SHAPES))
 
 
+def stopped_by_key_check(files: Mapping[str, PackageFile]) -> list[str]:
+    """`path:line` of each line the market's key check would stop."""
+    return [
+        f"{path}:{number}"
+        for path, file in sorted(files.items())
+        for number, line in enumerate(file.content.decode().splitlines(), 1)
+        if MARKET_KEY_CHECK.search(line)
+    ]
+
+
 def tarball(files: Mapping[str, PackageFile]) -> bytes:
     """A gzipped tar of `files` at its root, in path order, with nothing that changes from one run to the next."""
     raw = io.BytesIO()
@@ -383,6 +399,9 @@ def pack(out: Path, build: Build) -> Path:
     leaked = key_shaped(files)
     if leaked:
         raise ValueError(f"key-shaped text in {leaked}")
+    stopped = stopped_by_key_check(files)
+    if stopped:
+        raise ValueError(f"the market's key check would stop {stopped}")
     target = out / f"{build.id}-{meta['version']}.tgz"
     target.write_bytes(tarball(files))
     return target
