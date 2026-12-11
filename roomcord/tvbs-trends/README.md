@@ -90,9 +90,9 @@ skill 不選路：每次都直接執行查詢的指令。只有要配對時，�
 
 1. 先送 RoomCord 的身分：header `X-Autoworker-Identity` 帶一個固定的替身值，RoomCord 的 egress proxy 把它換成簽過名的身分。伺服器接受（2xx）就是結果，不送 key。
 2. 身分得到 401、403 或 503，或一個像 Hub 的 egress proxy 自己回的 502（沒有 `cf-ray` header，body 是非空的純文字，不是 JSON，也不以 `<` 開頭；2026-12-11 tenant 有 managed key、Hub 的身分卻沒有綁這個主機時，proxy 回的是「managed egress credential unavailable」），而且有 key 時，改送 key 再試一次：環境變數 `TVBS_TRENDS_API_KEY`，沒有的話用配對存下的 key，放在 `Authorization: Bearer`。
-3. 其他的失敗（例如連不上、憑證沒有通過、429、500，以及其他的 502：TVBS Trends 的 Worker 回的 JSON、Google 前端的 HTML、空的 body、帶 `cf-ray` 的，那時 live 指令可能已經在 origin 跑過，重送會再爬一次 Google）就是結果，不改送 key。沒有 key 時，身分被拒絕就是結果：401 印 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` …``，403 印 `HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity …`。skill 看到 ``run `tvbs-trends auth login` `` 就配對。503 是服務或身分驗證暫時無法使用，CLI 不叫你配對，skill 也不配對。proxy 的 502 而且 body 正好是「managed egress credential unavailable」時，印 ``HTTP 502 Bad Gateway — RoomCord 的對外轉送擋下了這個 agent 的 RoomCord 身分…run `tvbs-trends auth login` 用 TVBS 帳號配對。``，skill 照「沒有可以用的憑證」配對：配對存下的 token 是一把 key，proxy 讓它過。措辭不同的 502 印 `Request failed (HTTP 502): …`，skill 當作暫時的錯誤。
+3. 其他的失敗（例如連不上、憑證沒有通過、429、500，以及其他的 502：TVBS Trends 的 Worker 回的 JSON、Google 前端的 HTML、空的 body、帶 `cf-ray` 的，那時 live 指令可能已經在 origin 跑過，重送會再爬一次 Google）就是結果，不改送 key。沒有 key 時，身分被拒絕就是結果：401 印 ``HTTP 401 Unauthorized — run `tvbs-trends auth login` …``，403 印 `HTTP 403 — TVBS Trends did not accept this agent's RoomCord identity …`。skill 看到 ``run `tvbs-trends auth login` `` 就配對。503 是服務或身分驗證暫時無法使用，CLI 不叫你配對，skill 也不配對。proxy 的 502 而且 body 正好是「managed egress credential unavailable」時，印 ``HTTP 502 Bad Gateway — RoomCord 的對外轉送擋下了這個 agent 的 RoomCord 身分…run `tvbs-trends auth login` 用 TVBS 帳號配對。``，skill 照「沒有可以用的憑證」配對：配對存下的 token 是一把 key，預期 proxy 會讓它過（還沒在 Hub 上量過，見〈還沒量過的事〉）。措辭不同的 502 印 `Request failed (HTTP 502): …`，skill 當作暫時的錯誤。
 
-伺服器在 production 還不接受身分（CLI 的 README，2026-12-12）：現在每個 agent 都是第 1 步被拒絕，靠第 2 步的 key 或配對。伺服器開始接受之後，skill 和 CLI 都不用改。
+正式站 `trends.tvbs.ai` 從 2026-12-11 18:13Z 起已接受 Hub 身分（`HUB_ISSUERS=roomcord`），staging 也是。擋在前面的是 Hub：寫這份說明時它只替 `.dev` 換身分，所以 `.ai` 上第 1 步一律被拒（伺服器的 401，或 proxy 的 502），靠第 2 步的 key 或配對。Hub 加回 `.ai` 之後，skill 和 CLI 都不用改。
 
 環境變數裡的 key 有兩種來源，skill 不分辨：
 
@@ -165,7 +165,8 @@ RoomCord 透明攔截 agent 的連線，沒有 `*_PROXY` 這類變數。從 2026
 
 - **CLI 0.6.1 還沒有在 Hub 上跑過。** 上面的結果都是本機的假伺服器。proxy 的 502 是照 2026-12-11 在 Hub 上看到的回應做成的假回應。配對存下的 token 經過 Hub 的 proxy 能不能拿到 200，也還沒有在 Hub 上量過。上架之後，要在綁了共用 key 的 flavor 建出的 agent、沒有 key 的 room agent、個人的 Assistant 上，各以同事的一句話發問，看伺服器的紀錄。
 - **Node 有沒有讀到 RoomCord 的憑證機構。** CLI 在 Node 22.19 以上的 22.x 或 24.5 以上會加入作業系統信任的憑證機構；更舊的 Node 只看內建的與 `NODE_EXTRA_CA_CERTS`。在 room agent 上量過 Node v24.22.3，個人的 Assistant 沒有量過。不信任時，每個請求都以憑證錯誤結束，skill 請使用者通知 AI 部門。
-- **身分**：伺服器還不接受，skill 裡「`source` 是 `roomcord-identity`」那一條還沒有真的走過。
+- **身分**：staging 已用 Hub 的真 token 驗過（2026-12-11 18:01Z，測試 tenant 只帶 stub 打 `whoami`，伺服器記下 `principal_kind=hub`）。正式站要等 Hub 替 `.ai` 換身分後才走得到。
+- **配對後 proxy 也擋下 token**：CLI 會印 `Request failed (HTTP 502): managed egress credential unavailable`，skill 當成暫時的錯誤，不會交給 AI 部門。上架後在 Hub 上量。
 - **CLI 印出指令的「有新版」與「不是最新版」**：要 npm 上有更新的版本、它的 `package.json` 又寫了 skill 的版本才會出現，本機量不到。這兩句的文字是從 CLI 的程式（`src/update.js`）讀出來的。
 - **`autoworker-hub-client skill update trends-query@<版本>`** 還沒有 agent 照 skill 執行過：這個指令在 agent 裡能不能執行、執行時會不會要擁有者確認，都要在 Hub 上量。
 - **`HOME` 不是 Hub 的樣子時**（例如 Hub 搬了目錄），CLI 不送身分，RoomCord 的 key 被拒絕時印的是要你 `auth login` 的那一句，更新的說明叫你改用 npm 上最新版的 CLI。skill 在配對第 1 步看到 `key=set` 就停下來，更新時告訴使用者 skill 要更新。這是推論。
