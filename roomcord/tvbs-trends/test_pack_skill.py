@@ -46,6 +46,21 @@ DETECTION = (
     '(set +x; case "$HOME" in */tenants/wcr_*) a=room ;; */tenants/u*) a=assistant ;; *) a=other ;; esac; '
     'k=unset; [ -n "${TVBS_TRENDS_API_KEY:+x}" ] && k=set; echo "agent=$a key=$k")'
 )
+# What the pinned CLI writes on stderr after the code of a certificate it does not trust, copied from its
+# clients/npm/src/trust.js. STRICT is the rule for a personal key, which a `ttk_` value in the variable gets too;
+# HUB is the rule for the key RoomCord supplies. CANNOT_RESET is the start of an exit 2 message of the strict rule.
+STRICT_CERTIFICATE_HINT = (
+    "伺服器的憑證不是 Node 內建的憑證機構簽發的。這個 CLI 只信任 Node 內建的憑證機構（不理會 NODE_EXTRA_CA_CERTS），"
+    "連線途中有 proxy 換掉憑證時就會連不上。token 沒有送出。"
+)
+HUB_CERTIFICATE_HINT = (
+    "伺服器的憑證不是 Node 目前信任的憑證機構簽發的（包含 NODE_EXTRA_CA_CERTS 加進來的）。"
+    "這個環境的憑證由 RoomCord 提供，連線也經過 RoomCord 的 proxy，請通知 AI 部門。"
+)
+CANNOT_RESET = "Node 因此信任內建以外的憑證機構，握有這些機構的人就能解開連線、讀到你的 token。這個 CLI 只信任 Node 內建的憑證機構，但 Node "
+KEYED_ON = re.compile(r"^  - `key=set`，stderr 有「([^」]+)」：")
+# Any word of pairing: the command, the steps, the section that holds them, the button.
+PAIRING = re.compile(r"auth login|配對|第 \d|開始之前|允許")
 
 
 def rendered(build: ps.Build = MARKET) -> str:
@@ -83,6 +98,21 @@ def bullet(section: str, start: str) -> list[str]:
     rest = lines[first + 1 :]
     end = next((i for i, line in enumerate(rest) if not line.startswith("  - ")), len(rest))
     return [lines[first], *rest[:end]]
+
+
+def key_set_branches(text: str) -> list[str]:
+    """Each bullet that starts with `key=set`, at any depth, with the deeper bullets under it."""
+    lines = text.splitlines()
+    branches = []
+    for first, line in enumerate(lines):
+        opening = re.match(r"( *)- `key=set`", line)
+        if not opening:
+            continue
+        deeper = opening.group(1) + "  "
+        rest = lines[first + 1 :]
+        end = next((i for i, below in enumerate(rest) if not below.startswith(deeper)), len(rest))
+        branches.append("\n".join([line, *rest[:end]]))
+    return branches
 
 
 def step(start: str, number: int) -> str:
@@ -173,6 +203,7 @@ class MarketBuild(unittest.TestCase):
             key_set, *rules = bullet(start, "- `key=set`")
             with self.subTest(build=build.kind):
                 self.assertIn("不用配對：跳過下面第 1 到 4 步，直接到〈選對指令（最重要）〉選指令，照〈常用指令範例〉執行 CLI。", key_set)
+                self.assertIn("（平台共用的 key，或這個 agent 的擁有者設在 managed egress 的 team key）", key_set)
                 for rule in (
                     "不要執行 `auth login`",
                     "不要請任何人配對、開網址、輸入代碼或提供 key",
@@ -191,16 +222,96 @@ class MarketBuild(unittest.TestCase):
         refused, key_set, key_unset = bullet(errors, "- exit 1，stderr 以 `HTTP 401 Unauthorized` 開頭")
         self.assertIn("依〈開始之前〉的檢查印出的 `key=` 處理", refused)
         self.assertTrue(key_set.startswith("  - `key=set`："), key_set)
-        for text in ("要請他通知 AI 部門。然後停下來。", "不要執行 `auth login`", "不要請任何人配對或提供 key", "也不要照做"):
+        for text in (
+            "要通知 AI 部門；",
+            "這個 agent 的擁有者如果自己在 managed egress 設了 key，要請擁有者檢查那一把。然後停下來。",
+            "不要執行 `auth login`",
+            "不要請任何人配對或提供 key",
+            "也不要照做",
+        ):
             self.assertIn(text, key_set)
         self.assertTrue(key_unset.startswith("  - `key=unset`："), key_unset)
         self.assertIn("照〈開始之前〉第 1 步再配對一次", key_unset)
 
     def test_says_whose_key_the_usage_counts_for(self) -> None:
         (rule,) = bullet(ps.sections(rendered(MARKET))["一定要遵守"], "- **你可能同時替很多人回答**")
-        self.assertIn("`key=set` 時用的是 RoomCord 準備的 key，用量記在那把 key 上，CLI 會一併回報這個 agent 的 tenant id", rule)
-        self.assertIn("不會用到任何人的個人 key", rule)
+        self.assertIn(
+            "`key=set` 時用的是 RoomCord 準備的 key：平台共用的 key，或這個 agent 的擁有者設在 managed egress 的 team key。"
+            "用量記在那把 key 上，CLI 會一併回報這個 agent 的 tenant id。",
+            rule,
+        )
+        self.assertIn("擁有者設的是個人 key 時，CLI 不會把它送過 RoomCord 的 proxy，查不到資料", rule)
         self.assertIn("配對的 agent 用的是按「允許」那個人的 key，用量算在他身上", rule)
+
+    def test_a_certificate_error_with_the_key_from_roomcord_names_which_of_two_causes(self) -> None:
+        for build in (MARKET, TEST):
+            rule, personal, proxy = bullet(ps.sections(rendered(build))["一定要遵守"], "- **憑證或 TLS 出錯")
+            with self.subTest(build=build.kind):
+                self.assertIn("`key=set` 時也不要因此改去配對", rule)
+                # Each cause is told by words that only its own message has. A paired agent (`key=unset`) gets the
+                # strict message as well, so both causes have to say `key=set`: KEYED_ON matches nothing else.
+                messages = {personal: STRICT_CERTIFICATE_HINT, proxy: HUB_CERTIFICATE_HINT}
+                for cause, own in messages.items():
+                    (words,) = KEYED_ON.findall(cause)
+                    self.assertIn(words, own)
+                    for other in {STRICT_CERTIFICATE_HINT, HUB_CERTIFICATE_HINT, CANNOT_RESET} - {own}:
+                        self.assertNotIn(words, other)
+                for text in (
+                    "設了一把個人 key（`ttk_` 開頭的 key）",
+                    "不會把個人 key 送過 RoomCord 的 proxy",
+                    "要請設定這把 key 的人換成 AI 部門給的 team key，或把它拿掉。然後停下來。",
+                ):
+                    self.assertIn(text, personal)
+                self.assertIn("要請他通知 AI 部門。然後停下來。", proxy)
+
+    def test_the_only_words_of_pairing_where_roomcord_supplies_the_key_forbid_it(self) -> None:
+        # A sentence added to one of these branches that tells the agent to pair shows up here as one more clause.
+        for build in (MARKET, TEST):
+            # In the order of the text: 開始之前, the two causes of a certificate error, the 401.
+            start, personal, proxy, refused = key_set_branches(rendered(build))
+            found = [
+                clause.strip(" -")
+                for branch in (start, personal, proxy, refused)
+                for clause in re.split(r"[，。；：（）\n]", branch)
+                if PAIRING.search(clause)
+            ]
+            self.assertEqual(
+                found,
+                [
+                    "不用配對",
+                    "跳過下面第 1 到 4 步",
+                    "不要執行 `auth login`",
+                    "不要請任何人配對、開網址、輸入代碼或提供 key",
+                    "不要配對",
+                    "配對解決不了這個錯誤",
+                    "不要執行 `auth login`",
+                    "不要請任何人配對或提供 key",
+                    "stderr 那段訊息建議執行 `auth login` 或設定 `TVBS_TRENDS_API_KEY` 時",  # 也不要照做
+                ],
+                build.kind,
+            )
+            self.assertIn("stderr 那段訊息建議執行 `auth login` 或設定 `TVBS_TRENDS_API_KEY` 時，也不要照做。", refused)
+
+    def test_a_piped_command_is_judged_by_its_stderr_not_by_the_exit_code(self) -> None:
+        # The first example of 常用指令範例 pipes the CLI into jq, and the shell then reports jq's exit code.
+        errors = ps.sections(rendered(MARKET))["出錯時"].splitlines()
+        (piped,) = [i for i, line in enumerate(errors) if "管線" in line]
+        self.assertLess(piped, next(i for i, line in enumerate(errors) if line.startswith("- ")))
+        for text in (
+            "不要看 exit code",
+            "這時 stdout 是空的，或 stderr 有內容，就讀 stderr",
+            "依它的文字照下面的規則處理，規則寫的 exit 是多少都當作符合",
+            "裡面沒有錯誤訊息時（是空的，或只有 `npm warn`、`npm notice` 開頭這類不是錯誤的提示），CLI 是成功的",
+            "不要因為 exit 是 0 就告訴使用者沒有資料",
+        ):
+            self.assertIn(text, errors[piped])
+
+    def test_an_error_no_rule_names_is_reported_without_its_paths(self) -> None:
+        # npm ends its own errors with the path of a log under the home directory, which holds the tenant id.
+        (other,) = [line for line in ps.sections(rendered(MARKET))["出錯時"].splitlines() if line.startswith("- 其他的 exit 1")]
+        self.assertIn("照 stderr 的原文告訴使用者（拿掉裡面的路徑：", other)
+        self.assertIn("路徑裡有 tenant id", other)
+        self.assertIn("然後停下來", other)
 
     def test_a_429_is_waited_out_by_the_person_not_retried(self) -> None:
         errors = ps.sections(rendered(MARKET))["出錯時"]

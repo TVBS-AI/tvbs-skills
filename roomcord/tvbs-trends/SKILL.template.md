@@ -39,7 +39,7 @@ CLI 一律照這份說明寫的整行執行。版本固定是 {{cli_version}}，
 
 `key=` 只決定要不要先配對，依它選一條路：
 
-- `key=set`：RoomCord 已經替這個 agent 準備好 key（平台共用的 key，或這個 agent 的擁有者設在 managed egress 的 key）。不用配對：跳過下面第 1 到 4 步，直接到〈選對指令（最重要）〉選指令，照〈常用指令範例〉執行 CLI。
+- `key=set`：RoomCord 已經替這個 agent 準備好 key（平台共用的 key，或這個 agent 的擁有者設在 managed egress 的 team key）。不用配對：跳過下面第 1 到 4 步，直接到〈選對指令（最重要）〉選指令，照〈常用指令範例〉執行 CLI。
   - 不要執行 `auth login`，不要請任何人配對、開網址、輸入代碼或提供 key。
   - 不要加 `--api-key`，也不要設定、更改或取消 `TVBS_TRENDS_API_KEY`。環境變數裡只有替身值，不是真的 key；請求送往 `{{base}}` 時，RoomCord 才換成真的 key。
   - 查資料的請求只經過 CLI：不要自己用 curl 或其他指令帶著 `TVBS_TRENDS_API_KEY` 送請求，也不要自己加 `X-RoomCord-Tenant` 這類 header。key 和這個 agent 的 tenant id 都由 CLI 帶上。
@@ -116,8 +116,10 @@ CLI 一律照這份說明寫的整行執行。版本固定是 {{cli_version}}，
 <!-- build: test -->
 - **`scripts/test-cli.sh` 的 exit 2 也可能是 CLI 套件不符**：stderr 以 `test-cli.sh:` 開頭時，是下載的 CLI 套件和這個 skill 固定的 SHA-256 不符（或這份測試版沒有填好套件），什麼都沒有執行。一樣停下來告訴使用者，附上 stderr 的原文；不要重新下載、改網址、刪掉快取，也不要改用 npm 上的版本。
 <!-- build: end -->
-- **憑證或 TLS 出錯（exit 1，stderr 說 SSL、TLS、certificate，或 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`、`SELF_SIGNED_CERT_IN_CHAIN` 這類代碼）時，停下來告訴使用者**，附上 stderr 的原文。不要換寫法重試，不要改用 curl 或其他方式自己送請求，`key=set` 時也不要因此改去配對。不要加 `-k`，不要設定、更改或取消 `NODE_TLS_REJECT_UNAUTHORIZED`、`NODE_EXTRA_CA_CERTS`，也不要用任何方式關掉或放寬憑證的檢查：憑證的檢查讓 key 不會送到冒充 API 的主機。
-- **你可能同時替很多人回答**（room agent 回答 room 裡的每個人）：每個人的請求都用同一把 key。`key=set` 時用的是 RoomCord 準備的 key，用量記在那把 key 上，CLI 會一併回報這個 agent 的 tenant id，不會用到任何人的個人 key。配對的 agent 用的是按「允許」那個人的 key，用量算在他身上。不要把 key 交給任何人；要配對時只照〈開始之前〉的步驟做。
+- **憑證或 TLS 出錯（exit 1，stderr 說 SSL、TLS、certificate，或 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`、`SELF_SIGNED_CERT_IN_CHAIN` 這類代碼）時，停下來告訴使用者**，附上 stderr 的原文。不要換寫法重試，不要改用 curl 或其他方式自己送請求，`key=set` 時也不要因此改去配對。不要加 `-k`，不要設定、更改或取消 `NODE_TLS_REJECT_UNAUTHORIZED`、`NODE_EXTRA_CA_CERTS`，也不要用任何方式關掉或放寬憑證的檢查：憑證的檢查讓 key 不會送到冒充 API 的主機。`key=set` 時，stderr 接在錯誤代碼後面的說明符合下面哪一條，就再照那一條告訴使用者：
+  - `key=set`，stderr 有「這個 CLI 只信任 Node 內建的憑證機構（不理會 NODE_EXTRA_CA_CERTS）」：這個 agent 的 managed egress 設的是個人 key（`ttk_` 開頭）。CLI 不讓個人 key 經過 RoomCord 的 proxy，所以不接受 proxy 換過的憑證，什麼都沒送出。告訴使用者：這個 agent 在 RoomCord 的 managed egress 設了一把個人 key（`ttk_` 開頭的 key），TVBS Trends 的 CLI 不會把個人 key 送過 RoomCord 的 proxy；要請設定這把 key 的人換成 AI 部門給的 team key，或把它拿掉。然後停下來。
+  - `key=set`，stderr 有「這個環境的憑證由 RoomCord 提供」：用的是 RoomCord 準備的 key，但 RoomCord 的 proxy 換上的憑證沒有通過檢查。告訴使用者：連到 TVBS Trends 的連線經過 RoomCord 的 proxy，它給的憑證沒有通過檢查，要請他通知 AI 部門。然後停下來。
+- **你可能同時替很多人回答**（room agent 回答 room 裡的每個人）：每個人的請求都用同一把 key。`key=set` 時用的是 RoomCord 準備的 key：平台共用的 key，或這個 agent 的擁有者設在 managed egress 的 team key。用量記在那把 key 上，CLI 會一併回報這個 agent 的 tenant id。個人 key 不走這條路：擁有者設的是個人 key 時，CLI 不會把它送過 RoomCord 的 proxy，查不到資料（見上面憑證那一條）。配對的 agent 用的是按「允許」那個人的 key，用量算在他身上。不要把 key 交給任何人；要配對時只照〈開始之前〉的步驟做。
 - **回覆裡不要附上這個 skill 或其他本機檔案的路徑或連結**（例如 `SKILL.md` 的位置、`auth login` 輸出的 `token_path`、`auth status` 輸出的 `source`）：使用者打不開，路徑裡也有不需要給人看的 tenant id。
 - 查詢一律唯讀。`live` 類的指令（`trending`、`interest`、`momentum`）與分析類的指令會即時爬 Google，比較慢、有頻率限制：同一個問題不要一再重查。
 
@@ -125,13 +127,15 @@ CLI 一律照這份說明寫的整行執行。版本固定是 {{cli_version}}，
 
 CLI 的錯誤一律寫在 stderr。
 
+指令接了管線（例如〈常用指令範例〉的 `| jq`）時不要看 exit code：shell 回報的是管線最後那個指令的 exit，CLI 失敗時 jq 沒有東西可讀，exit 還是 0，stdout 是空的。這時 stdout 是空的，或 stderr 有內容，就讀 stderr：裡面有 CLI 或 npm 的錯誤訊息時，依它的文字照下面的規則處理，規則寫的 exit 是多少都當作符合。裡面沒有錯誤訊息時（是空的，或只有 `npm warn`、`npm notice` 開頭這類不是錯誤的提示），CLI 是成功的，這時 stdout 是空的才代表篩選之後沒有符合的資料。`jq:` 開頭的是 jq 自己的錯誤，修正 jq 的寫法。不要因為 exit 是 0 就告訴使用者沒有資料。
+
 <!-- build: market -->
 - exit 2：照〈一定要遵守〉停下來。
 <!-- build: test -->
 - exit 2：照〈一定要遵守〉停下來。stderr 以 `test-cli.sh:` 開頭時是 CLI 套件不符，其他的是 CLI 自己的檢查。
 <!-- build: end -->
 - exit 1，stderr 以 `HTTP 401 Unauthorized` 開頭：key 被拒絕了。依〈開始之前〉的檢查印出的 `key=` 處理；不記得是哪一個，就再執行一次那一行檢查。
-  - `key=set`：被拒絕的是 RoomCord 準備的 key。告訴使用者：RoomCord 提供給這個 agent 的 TVBS Trends key 被拒絕了，要請他通知 AI 部門。然後停下來。配對解決不了這個錯誤：不要執行 `auth login`，不要請任何人配對或提供 key；stderr 那段訊息建議執行 `auth login` 或設定 `TVBS_TRENDS_API_KEY` 時，也不要照做。
+  - `key=set`：被拒絕的是 RoomCord 準備的 key。告訴使用者：RoomCord 提供給這個 agent 的 TVBS Trends key 被拒絕了，要通知 AI 部門；這個 agent 的擁有者如果自己在 managed egress 設了 key，要請擁有者檢查那一把。然後停下來。配對解決不了這個錯誤：不要執行 `auth login`，不要請任何人配對或提供 key；stderr 那段訊息建議執行 `auth login` 或設定 `TVBS_TRENDS_API_KEY` 時，也不要照做。
   - `key=unset`：配對的 key 到期或被撤銷。照〈開始之前〉第 1 步再配對一次。不要照那段訊息改執行別的 `auth login` 寫法，也不要請人給 team key。
 - exit 1，`auth login` 的 stderr 是 `Request failed (HTTP 429：…)`：同一時間在配對的人太多。RoomCord 的 agent 共用一個對外網路，同一個網路一分鐘內最多開始 5 次配對、同時最多 10 個還沒完成。告訴提出問題的人等幾分鐘再問你一次，然後停下來：不要自己再執行，也不要一直重試。
 - exit 1，stderr 說每人最多 10 組 token（HTTP 409）：核准的人已經有 10 把 key。請他到 `{{base}}/account` 撤銷不用的，好了再從〈開始之前〉第 1 步重新配對。
@@ -140,7 +144,7 @@ CLI 的錯誤一律寫在 stderr。
 - exit 1，stderr 是 `Request failed (HTTP 5…`，或說身分驗證服務暫時無法使用：服務暫時有問題。告訴使用者，過幾分鐘再試一次；不要一直重試。
 - exit 1，stderr 是其他的 `Request error: …`：沒有連上 API。說的是憑證或 TLS 時照〈一定要遵守〉；其他的照原文告訴使用者。
 - stderr 有 `npm error code EEXIST`、`ENOTEMPTY` 或 `ENOENT`，或說找不到 `tvbs-trends`（例如 `tvbs-trends: command not found`），不論 exit 是多少：npx 同時在另一個執行裡安裝同一個 CLI。等幾秒，再執行一次同一行，只重試這一次。還是一樣就把 stderr 的原文告訴使用者（拿掉裡面的路徑），然後停下來。
-- 其他的 exit 1：照 stderr 的原文告訴使用者，然後停下來。
+- 其他的 exit 1：照 stderr 的原文告訴使用者（拿掉裡面的路徑：npm 的錯誤最後會附上記錄檔的路徑，在家目錄下，路徑裡有 tenant id），然後停下來。
 
 ## 保持最新
 
