@@ -1,6 +1,6 @@
 ---
 name: wiki-publish
-description: TVBS 全公司 HTML report wiki（wiki.tvbs.ai）：幫使用者連結帳號，上傳、查詢、整理（標題、標籤、專案、可見範圍、移動、舊版）、分享給指定的人或團隊、刪除與還原 HTML 報告，並代為管理團隊（建立、加成員、改角色、改名、刪除）。網頁上能做的事都能透過 API 代勞。當使用者提到「公司 wiki」、「company-wiki」、「wiki.tvbs.ai」、「連結公司 wiki」、「上傳 report」、「發布 report」、「publish」、「wiki 團隊」、「加成員」、「分享給」、「分享給我的文件」、「補標籤」、「wiki 垃圾桶」時觸發。研究任務或大型任務完成後，主動詢問是否產生報告上傳；產生報告時依內容選做法，適合的（流程、架構、比較、決策、數據）可以用 html-report skill 排版。
+description: TVBS 全公司 HTML report wiki（wiki.tvbs.ai）：幫使用者連結帳號，上傳、查詢、整理（標題、標籤、專案、可見範圍、移動、舊版）、分享給指定的人或團隊、刪除與還原 HTML 報告，並代為管理團隊（建立、加成員、改角色、改名、刪除）。網頁上能做的事都能透過 API 代勞。當使用者提到「公司 wiki」、「company-wiki」、「wiki.tvbs.ai」、「連結公司 wiki」、「上傳 report」、「發布 report」、「publish」、「wiki 團隊」、「加成員」、「分享給」、「分享給我的文件」、「補標籤」、「wiki 垃圾桶」時觸發。研究任務或大型任務完成後，主動詢問是否產生報告上傳；產生報告時依讀者和內容設計版面，不套固定範本。
 ---
 
 # Company Wiki — 公司 Report 書籤
@@ -44,7 +44,7 @@ if [ -n "${COMPANY_WIKI_TOKEN:-}" ] || [ -s "$HOME/.config/company-wiki/token" ]
   ```
 - **絕對不要**把連結碼印出來、在回覆中重複、寫進報告或 git，也不要開 shell tracing 或 curl verbose。
 
-**這份說明的版本是 `0.8.0`。** 呼叫 `/api/me` 時都要加上 `-H "X-Wiki-Skill: 0.8.0"`，wiki 會依此回覆有沒有新版（見 **[更新這份說明]**）。
+**這份說明的版本是 `0.9.0`。** 呼叫 `/api/me` 時都要加上 `-H "X-Wiki-Skill: 0.9.0"`，wiki 會依此回覆有沒有新版（見 **[更新這份說明]**）。
 
 ---
 
@@ -121,7 +121,7 @@ done
 
 ```bash
 TOKEN="${COMPANY_WIKI_TOKEN:-$(cat "$HOME/.config/company-wiki/token" 2>/dev/null)}"
-curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.8.0" https://wiki.tvbs.ai/api/me
+curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.9.0" https://wiki.tvbs.ai/api/me
 ```
 
 成功後用一兩句話告訴使用者：已連結到他的帳號（`user.name`），之後只要說「把這份報告上傳到公司 wiki」就可以；要取消連結，到 https://wiki.tvbs.ai/settings/tokens 按「撤銷」。
@@ -144,25 +144,36 @@ Codex 等工具可能會詢問「是否允許連上網路」或「是否允許�
 
 使用者要你寫報告放上 wiki 時（包括 [主動詢問流程] 使用者說「要」），先依這一節產生 HTML，再走 [上傳流程]。
 
-### 先選做法
+### 先看是哪一種情況
 
-html-report 是一種呈現方式，不是規定。依內容選：
-
-| 內容 | 做法 |
+| 情況 | 做法 |
 |---|---|
-| 要讓人看懂關係、架構、流程或決策分支；多方案比較或取捨；事件檢討、研究結論、技術調查、變更摘要；有真實數字要比較 | 做法 A：html-report。寫一份簡短的稿，就能產出有圖、有表、深淺色都正常的頁面 |
-| 需要自訂 JavaScript 互動，例如儀表板、試算、模擬（html-report 的頁面不會執行自訂腳本） | 做法 B：自己寫 HTML |
-| 使用者指定了版型、品牌或設計 | 做法 B |
-| 內容要完整保留，例如逐字稿、會議紀錄原文、合約、法規、原始資料 | 做法 B：照原文排版，不刪減內容 |
 | 使用者已經給你一份現成的 HTML | 直接上傳，不要重寫 |
-| 更新既有報告 | 沿用它原本的做法：頁面裡有 `<textarea id="am-source">` 的是 html-report 產生的，用做法 A 的第 3 步；其他的照原本的 HTML 修改 |
+| 更新既有報告 | 用 [查詢流程] 讀回線上的 HTML，存成 `/tmp/<線上的檔名>.html`（檔名決定網址，換了名字會變成另一份文件），在它上面改，保留原本的版面和樣式。用原本的空間和專案上傳，前一版會留成舊版 |
+| 內容要完整保留，例如逐字稿、會議紀錄原文、合約、法規、原始資料 | 照原文排版，不刪減內容。下面的寫作原則只用在你另外加的摘要 |
+| 使用者指定了版型、品牌或設計，或要延續某份報告的樣式 | 照使用者指定的做 |
+| 其他 | 依下面的〈版面〉和〈寫作原則〉自己寫 HTML |
 
-拿不準時，用一句話告訴使用者你打算用哪種做法和原因。
+除了「直接上傳現成的 HTML」，其他情況都要照〈寫 HTML 的規則〉和〈上傳前打開來看〉。使用者指定的設計只決定外觀，不取代這兩節。更新既有報告時，〈寫 HTML 的規則〉只用在你新增或修改的部分，不要因此改掉整份報告原本的樣式。
+
+頁面裡有 `<textarea id="am-source">` 的報告，是用 html-report skill（已不再維護）產生的。一樣直接改 HTML，但要注意兩件事：
+
+- 這種頁面自己帶一個 `<meta http-equiv="Content-Security-Policy">`，只允許它原本的腳本和內嵌的圖片。要加腳本、CDN 函式庫或外部圖片，或要改原本的腳本時，先刪掉這個 meta，不然新加的東西會被擋掉，而且沒有任何錯誤訊息。
+- 改過 HTML 之後，刪掉 `<textarea id="am-source">`。它是當初的 Markdown 原稿，已經跟頁面對不上了。要整頁重寫時，可以先拿它當參考（內容經過 HTML 跳脫，要先還原）。
+
+### 版面：依讀者和內容決定，沒有固定範本
+
+先想讀者怎麼用這份報告，再決定版面。不要每份報告都套同一種排法：
+
+- 要從頭讀到尾的（調查、事件檢討、提案）：單欄長文，章節多時在開頭放目錄。
+- 要一眼看完、之後回來查的（狀態總覽、方案比較）：卡片或格狀排列，重點數字放大。
+- 以資料為主的（清單、盤點、帳務）：大表格為主，資料多時固定表頭，並加排序或篩選。
+- 其他形式（時間軸、簡報式分頁、試算、地圖）也可以，內容需要就用。
 
 ### 寫作原則（自己寫的報告都適用；要完整保留的原文除外）
 
-1. **結論放最前面。** 第一段或第一區就回答「所以呢」，後面才放證據。
-2. **一區只回答一個問題。** 超過 8 區就拆成兩份報告，或刪掉不必要的區塊。
+1. **結論放最前面。** 第一段就回答「所以呢」，後面才放證據。
+2. **一節只回答一個問題。** 章節很多時，開頭放摘要和目錄，不要硬塞進一個畫面。
 3. **依資訊的形狀選呈現方式：**
    - 架構、流程、決策分支 → 流程圖。
    - 先後順序、版本演進 → 時間軸。
@@ -177,57 +188,39 @@ html-report 是一種呈現方式，不是規定。依內容選：
 8. 用台灣繁體中文，一句只講一件事。同一個東西從頭到尾用同一個名字。
 9. 報告要有清楚的 `<title>`，wiki 會用它當文件標題。檔名用英文小寫和 `-`，例如 `gcp-cost-review-2026-11.html`，因為檔名會成為網址；中文檔名會被改成 `doc-<時間>.html`。
 
-### 做法 A：用 html-report 排版（內容適合時）
+### 寫 HTML 的規則
 
-html-report 是 tvbs-skills 裡專門做報告頁面的 skill。你只寫一份簡短的 Markdown 稿，它附的 CLI 會排版、畫流程圖和圖表、套用主題，產出一個不載入任何外部資源的 HTML 檔，在 wiki 上可以正常顯示。排版引擎改自開源的 answer-me-with-html：跟直接手寫 HTML 相比，要寫的字數大約只有 1/8；流程圖的座標由程式計算，不會出現箭頭指到空白處的情況。
+- 做成單一檔案，CSS 寫在 `<style>` 裡，JavaScript 寫在 `<script>` 裡。圖表優先用 inline SVG 或 HTML／CSS 畫，真的需要時才從 CDN 載入圖表函式庫。
+- 加上 `<meta charset="utf-8">`、`<meta name="viewport" content="width=device-width, initial-scale=1">` 和 `<html lang="zh-Hant-TW">`，手機上也要讀得清楚。寬表格外面包一層 `overflow: auto` 的容器，讓它在手機上可以左右捲動。要固定表頭時，容器另外設 `max-height`，表頭寫 `th { position: sticky; top: 0; background: var(--bg); }`（沒有 `top` 不會固定，沒有底色會透出底下的列），表格就在容器裡上下左右捲動。
+- **深淺色都要能看。** 顏色寫成 CSS 變數，在 `@media (prefers-color-scheme: dark)` 裡換一組。文字、背景、框線、程式碼區塊和圖表的顏色都要跟著換，不要寫死白底黑字。
+- 不要依賴 cookie 或 localStorage，wiki 的沙盒會擋掉。要記住讀者的選擇（例如手動切換深淺色）時，連讀取 `window.localStorage` 這個屬性都要放在 try 裡，失敗時照常顯示。在 wiki 上這個選擇不會被記住。
+- **數字圖表**標上單位和資料來源，並在圖的下方用收合的 `<details>` 列出原始數字，讀者才能核對。這不算違反「每個事實只說一次」。
+- **程式碼和指令**不要憑記憶寫。程式碼從檔案複製，附上 `路徑:行號`；指令附上實際的輸出。還不存在的程式碼要標明「示意」。
+- **不要放進密碼、金鑰或個資。** 頁面裡嵌了程式碼、圖片或原始資料時，上傳到團隊或全公司範圍前，告訴使用者嵌了哪些檔案。
+- 圖片依 [圖片處理] 處理。
 
-**1. 確認有沒有安裝**（需要 Node.js 20 以上）：
+### 上傳前打開來看
+
+寫完先實際打開頁面，看淺色、深色和手機寬度各一次。最常出問題的是：流程圖的箭頭沒有接到方塊、文字超出框、深色模式下有看不到的字、表格在手機上被擠壞。
+
+用下面的指令截三張圖，再讀圖檢查。`CHROME` 是 macOS 的路徑，Linux 改成 `google-chrome` 或 `chromium`；`F` 要寫絕對路徑（`~` 在雙引號裡不會展開）：
 
 ```bash
-node --version 2>/dev/null || echo NO_NODE
-for f in "$HOME/.agents/skills/html-report/scripts/am.mjs" "$HOME/.claude/skills/html-report/scripts/am.mjs" $(find "$HOME/.claude/plugins/cache/tvbs-skills/html-report" -path '*/skills/html-report/scripts/am.mjs' 2>/dev/null | sort -V | tail -1); do
-  [ -f "$f" ] && { echo "AM=$f"; break; }
-done
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+F="/tmp/<檔名>.html"
+command -v "$CHROME" >/dev/null || echo NO_CHROME
+rm -f /tmp/check-light.png /tmp/check-dark.png /tmp/check-mobile.png
+"$CHROME" --headless=new --hide-scrollbars --virtual-time-budget=3000 --blink-settings=preferredColorScheme=1 --window-size=1280,2400 --screenshot=/tmp/check-light.png "file://$F"
+"$CHROME" --headless=new --hide-scrollbars --virtual-time-budget=3000 --blink-settings=preferredColorScheme=0 --window-size=1280,2400 --screenshot=/tmp/check-dark.png "file://$F"
+"$CHROME" --headless=new --hide-scrollbars --virtual-time-budget=3000 --blink-settings=preferredColorScheme=1 --window-size=390,2400 --screenshot=/tmp/check-mobile.png "file://$F"
 ```
 
-- 有印出 `AM=<路徑>`：已經安裝。讀 `am.mjs` 上一層資料夾的 `SKILL.md`，照它做；它指令裡的 `${CLAUDE_SKILL_DIR}` 就是那個上一層資料夾。你的 skill 清單裡已經有 `html-report` 時，直接叫用它也可以。
-- 沒有安裝：先問使用者「TVBS 有一個排版報告的 skill（html-report），裝好之後報告會比較好讀、也產生得比較快，要幫你裝嗎？」使用者同意才裝：
-  - Claude Code：執行 `claude plugin marketplace add TVBS-AI/tvbs-skills`（若提示已存在，可以忽略），再執行 `claude plugin install html-report@tvbs-skills`。這次對話的 skill 清單還不會出現它，直接讀檔案即可；之後請使用者執行 `/reload-plugins`。
-  - Codex 或其他工具：執行 `npx -y skills add TVBS-AI/tvbs-skills --skill html-report -g -y -a codex`（把 `codex` 換成你的工具名稱）。
-  - 裝完再跑一次上面的確認指令。沒有 Node.js 20 以上時，先告訴使用者要裝 Node.js，使用者同意後才裝。
-  - 同一段對話只問一次。使用者不想裝，或安裝失敗時，改用做法 B，不要因此卡住上傳，之後也不再問。
-
-**2. 照 html-report 的 SKILL.md 寫稿、產生頁面**，再加上 wiki 用的設定：
-
-- 稿件的 frontmatter 一定要有：
-
-```markdown
----
-title: <報告標題>
-subtitle: <一句話摘要>
-file: <english-slug>
-lang: zh-TW
-template: doc        # 長篇、要從頭讀到尾的報告用 doc；一頁看完的總覽省略這行
----
-```
-
-- 產生時輸出到固定的檔案，不打開瀏覽器：在 `render -` 後面加 `-o "/tmp/<english-slug>.html" --no-open`。
-- 產出的 HTML 超過 10 MB 時，對這份 HTML 執行 [圖片處理] 的壓縮腳本。
-- 上傳前照 html-report 第 7 節，告訴使用者頁面內嵌了哪些檔案：每頁都帶著完整原稿，`src=` 引用的程式碼和圖片也都在頁面裡。要上傳到團隊或全公司範圍時一定要說；有密碼、金鑰或個資的檔案一律不要引用。
-- 成功後，用 [上傳流程] 上傳 `-o` 指定的那個檔案。
-
-**3. 更新既有的報告：** 用 [查詢流程] 讀回 HTML，存成跟線上同名的檔案（`/tmp/<線上同名檔名>.html`）。只改一區時，照 html-report 的「只改一個區塊」用 `patch`，其他區塊不會變。改動很多時，從頁面裡的 `<textarea id="am-source">` 取出原稿（內容經過 HTML 跳脫，要先還原），改好後用同一個檔名重新產生。兩種方式都用原本的空間、專案和檔名上傳，前一版會留成舊版。
-
-**在 wiki 上的限制：** wiki 會把報告隔離在沙盒裡，不能使用瀏覽器的儲存空間。頁面照常顯示，也能切換主題；但讀者在頁面上做的選擇、評論和標註，重新整理就會消失。
-
-### 做法 B：自己寫 HTML
-
-內容不適合 html-report（見〈先選做法〉）、使用者指定了版型，或沒有安裝 html-report 時：
-
-- 做成單一檔案，CSS 寫在 `<style>` 裡。圖表用 inline SVG 或 HTML／CSS 畫，真的需要時才從 CDN 載入圖表函式庫。
-- 加上 `<meta charset="utf-8">`、`<meta name="viewport" content="width=device-width, initial-scale=1">` 和 `<html lang="zh-Hant-TW">`，手機上也要讀得清楚。
-- 不要依賴 cookie 或 localStorage，wiki 的沙盒會擋掉。
-- 照上面的寫作原則寫；圖片依 [圖片處理] 處理。
+- `preferredColorScheme=1` 是淺色、`0` 是深色；不加的話會跟著電腦的設定。
+- 每個指令印出 `… bytes written to file` 就是成功。沒有這一行就是失敗，原因在 `Page load failed` 那一行（最常見是路徑錯了）。其他 `ERROR` 行可以忽略。
+- `--virtual-time-budget` 讓 JavaScript 畫的圖表先畫完再截圖。
+- 截圖只到 `--window-size` 的高度，網址加 `#錨點` 也不會捲動。報告很長時把高度調大（例如 `1280,6000`）。圖很高時讀起來會被縮小，這時只用來看有沒有破版，細節請使用者打開頁面確認。
+- 本機打開不會重現 wiki 的沙盒；localStorage 的問題要靠上面的 try/catch 避免。
+- 印出 `NO_CHROME`，也沒有其他能截圖的瀏覽器工具時：用 `open "<檔案的絕對路徑>"`（macOS；Linux 用 `xdg-open`）在瀏覽器打開，請使用者看過再上傳。或先用 `private` 上傳，使用者看過再改可見範圍。
 
 ---
 
@@ -237,10 +230,10 @@ template: doc        # 長篇、要從頭讀到尾的報告用 doc；一頁看�
 
 ```bash
 TOKEN="${COMPANY_WIKI_TOKEN:-$(cat "$HOME/.config/company-wiki/token" 2>/dev/null)}"
-curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.8.0" https://wiki.tvbs.ai/api/me
+curl -s --max-time 15 -H "Authorization: Bearer $TOKEN" -H "X-Wiki-Skill: 0.9.0" https://wiki.tvbs.ai/api/me
 ```
 
-成功回應：`{ "success": true, "user": { "handle": "…", "email": "…", "name": "…" }, "teams": [{ "slug": "…", "name": "…", "role": "owner" }], "skill": { "yours": "0.8.0", "latest": "0.8.0", "update": false } }`。`skill.update` 是 true 時，照 **[更新這份說明]** 在回覆最後提一句，不要因此中斷或延後上傳。
+成功回應：`{ "success": true, "user": { "handle": "…", "email": "…", "name": "…" }, "teams": [{ "slug": "…", "name": "…", "role": "owner" }], "skill": { "yours": "0.9.0", "latest": "0.9.0", "update": false } }`。`skill.update` 是 true 時，照 **[更新這份說明]** 在回覆最後提一句，不要因此中斷或延後上傳。
 
 使用回應的 handle 與 teams 選空間，不要猜測身分或團隊 slug。`role` 是使用者在該團隊的角色：`owner`（管理者）、`member`（編輯者）可以上傳；`viewer`（檢視者）**只能看、不能上傳或刪除**，選空間時不要提供這些團隊。若失敗，依錯誤處理停止，不要繼續上傳。
 
@@ -328,7 +321,7 @@ Report 已發布！
 
 wiki 只收一個 HTML 檔，所以圖片要用 base64 內嵌（`data:image/...`），或連到外部網址；`./chart.png` 這種相對路徑讀不到。base64 會讓圖片大約變大 1/3，一張沒處理的 Retina 截圖就可能有 5–10 MB。產生或上傳報告前：
 
-1. **圖表不要用截圖**：用 html-report 時改用它的 `chart`、`flow` 等元件；自己寫 HTML 時改用 inline SVG、HTML／CSS 畫，或從 CDN 載入圖表函式庫（例如 Chart.js）。這些做法通常只有幾 KB，放大也清楚。
+1. **圖表不要用截圖**：改用 inline SVG、HTML／CSS 畫，或從 CDN 載入圖表函式庫（例如 Chart.js）。這些做法通常只有幾 KB，放大也清楚。
 2. **照片、截圖要縮小並轉成 WebP**：寬度縮到 1600 px，品質約 80，並去掉拍攝資訊（EXIF）。報告內文的顯示寬度用 1600 px 已經足夠。長截圖只限制寬度，不會被壓扁。WebP 支援透明背景，所有現代瀏覽器都能顯示。動畫 GIF 保留原樣，或改成靜態截圖。
 3. **內嵌後、上傳前，用下面的腳本把 HTML 裡的大圖再壓一次**：
    - 只處理 50 KB 以上的 PNG／JPEG／WebP 等點陣圖。

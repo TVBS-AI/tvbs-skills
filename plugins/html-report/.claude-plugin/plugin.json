@@ -1,7 +1,7 @@
 {
   "name": "html-report",
-  "version": "0.1.1",
-  "description": "Turn an answer, research result, comparison or incident review into one readable HTML report page: the agent writes a short Markdown draft and the bundled CLI does layout, diagrams, charts and light/dark themes, producing a single offline file ready for the TVBS company wiki. Engine adapted from answer-me-with-html (MIT) without the page colophon or update check.",
+  "version": "0.2.0",
+  "description": "[Deprecated — will be removed] Turns a short Markdown draft into a fixed-layout HTML report. company-wiki no longer uses it and now writes report HTML directly; only use it when asked for by name. Engine adapted from answer-me-with-html (MIT).",
   "author": {
     "name": "TVBS AI Team"
   },
